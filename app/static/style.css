@@ -1,0 +1,1574 @@
+/* ============================================================
+   Matreshka Forum Helper — глобальные стили (Milestone 1)
+   Чистый CSS, без сторонних фреймворков.
+   ============================================================ */
+
+/* Глобальное правило: скроллбары полностью вырезаны. */
+* {
+    box-sizing: border-box;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+    display: none;
+}
+
+:root {
+    --bg-main: #0F0F12;
+    --bg-panel: #18181C;
+    --bg-feed: #141418;
+    --border: 1px solid #27272E;
+    --text-main: #F4F4F6;
+    --text-secondary: #8E8E9A;
+    --accent: #E11D48;
+    --accent-hover: #BE123C;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    background: var(--bg-main);
+    color: var(--text-main);
+}
+
+/* ---------- Кнопки ---------- */
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+    white-space: nowrap;
+}
+
+.btn:hover {
+    background: var(--accent-hover);
+}
+
+.btn.secondary {
+    background: var(--bg-panel);
+    border: var(--border);
+    color: var(--text-main);
+}
+
+.btn.secondary:hover {
+    background: #202026;
+}
+
+/* Компактная кнопка в шапке правой ленты (ширина колонки 340px). */
+.btn.compact {
+    padding: 6px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+/* Квадратная иконка-кнопка (обновление списка). */
+.icon-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-panel);
+    border: var(--border);
+    border-radius: 8px;
+    color: var(--text-main);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.icon-btn:hover {
+    background: #202026;
+    border-color: var(--accent);
+}
+
+/* ---------- Поля ввода ---------- */
+
+.input {
+    width: 100%;
+    padding: 9px 12px;
+    border: var(--border);
+    border-radius: 8px;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+}
+
+.input:focus {
+    border-color: var(--accent);
+}
+
+/* ============================================================
+   ПК-макет: две колонки, 100vh, без прокрутки body
+   ============================================================ */
+
+body.desktop {
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    background: var(--bg-main);
+    color: var(--text-main);
+}
+
+/* ---------- Левая колонка (рабочая зона) ---------- */
+
+.work-area {
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* Контент под шапкой: отступы 24px и прокрутка здесь. */
+.work-content {
+    padding: 24px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    flex: 1;
+    min-height: 0;
+}
+
+/* Шапка левой колонки: во всю ширину, отдельный фон. */
+.desktop-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    width: 100%;
+    padding: 14px 24px;
+    background: #16161B;
+    border-bottom: 1px solid #27272E;
+    flex-shrink: 0;
+}
+
+.desktop-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+.session-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border: var(--border);
+    border-radius: 999px;
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.session-badge .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+}
+
+/* ---------- Карточки ---------- */
+
+.card {
+    background: var(--bg-panel);
+    border: var(--border);
+    border-radius: 12px;
+    padding: 16px;
+}
+
+.card h3 {
+    margin: 0 0 12px;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-secondary);
+}
+
+/* ============================================================
+   Выдвижная верхняя шторка (подключение + настройки)
+   ============================================================ */
+
+/* Шторка — прямой ребёнок .work-area (вне .work-content с overflow),
+   поэтому отрицательные отступы язычка не обрезаются скролл-контейнером. */
+.top-drawer-wrapper {
+    position: relative;
+    width: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 50;
+    margin: 0 24px 16px;
+}
+
+.top-drawer-body {
+    position: relative;
+    width: 100%;
+    max-height: 720px;
+    overflow: hidden;
+    transition:
+        max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+        opacity 0.25s ease,
+        padding 0.35s ease;
+}
+
+.top-drawer-wrapper.collapsed .top-drawer-body {
+    max-height: 0;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-bottom-width: 0;
+}
+
+.drawer-settings {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: var(--border);
+}
+
+/* Язычок-переключатель: пилюля на нижней грани шторки */
+
+.top-drawer-tab {
+    position: relative;
+    z-index: 20;
+    margin-top: -12px; /* наезжает ровно на нижнюю границу карточки */
+    width: 76px;
+    height: 24px;
+    background: #222228;
+    border: 1px solid #32323C;
+    border-radius: 999px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease,
+        margin-top 0.35s ease;
+}
+
+.top-drawer-tab:hover {
+    background: #2B2B33;
+    border-color: #E11D48;
+}
+
+/* Свернутая шторка: пилюля поднимается и наполовину (12px из 24px)
+   наезжает на нижнюю границу шапки MATRESHKA HELPER // LAN SYNC.
+   Шторка вынесена из .work-content, поэтому отрицательный отступ
+   считается от границы шапки, а не от padding-top: 24px контента. */
+.top-drawer-wrapper.collapsed .top-drawer-tab {
+    margin-top: -12px;
+}
+
+.phone-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #52525B;
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.phone-dot.online {
+    background: #10B981;
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
+}
+
+.top-drawer-tab svg {
+    display: block;
+    transform: rotate(180deg);
+    transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.top-drawer-wrapper.collapsed .top-drawer-tab svg {
+    transform: rotate(0deg);
+}
+
+/* Карточка подключения телефона */
+
+.connect-card {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+}
+
+.qr-box {
+    width: 176px;
+    height: 176px;
+    padding: 8px;
+    border-radius: 8px;
+    background: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.qr-box img {
+    width: 160px;
+    height: 160px;
+    display: block;
+}
+
+.connect-info {
+    flex: 1;
+    min-width: 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.connect-url {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-main);
+    word-break: break-all;
+}
+
+.connect-hint {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* Единая форма настроек */
+
+.settings-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.settings-grid {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+select.input {
+    cursor: pointer;
+}
+
+.settings-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 140px;
+}
+
+.settings-field label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+/* Поясняющая строка под полем настроек. */
+.field-hint {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+.save-feedback {
+    font-size: 12px;
+    color: var(--text-secondary);
+    min-height: 16px;
+}
+
+/* ============================================================
+   Конструктор «Кодов подачи» (Milestone 3)
+   ============================================================ */
+
+.tabs-segmented {
+    display: flex;
+    gap: 4px;
+    background: #141418;
+    border: var(--border);
+    border-radius: 10px;
+    padding: 4px;
+    margin-bottom: 16px;
+}
+
+.tab-btn {
+    flex: 1;
+    padding: 8px 12px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.tab-btn:hover {
+    color: var(--text-main);
+}
+
+.tab-btn.active {
+    background: var(--accent);
+    color: #fff;
+}
+
+.tpl-select-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.tpl-select-row label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+/* Динамические текстовые поля */
+
+.dyn-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 12px;
+}
+
+.dyn-field label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.dyn-text {
+    resize: vertical;
+    min-height: 44px;
+}
+
+/* Слоты для скриншотов */
+
+.slot {
+    border: 1px solid #27272E;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+    cursor: pointer;
+    background: #141418;
+    transition: border-color 0.15s ease;
+}
+
+.slot.active {
+    border: 1px solid #E11D48;
+}
+
+.slot-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+
+.slot.active .slot-title {
+    color: var(--text-main);
+}
+
+.chips {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.chips-empty {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: var(--bg-panel);
+    border: var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+}
+
+.chip-name {
+    flex: 1;
+    min-width: 0;
+    word-break: break-all;
+    color: var(--text-main);
+}
+
+.chip-btn {
+    width: 22px;
+    height: 22px;
+    border: var(--border);
+    border-radius: 5px;
+    background: var(--bg-main);
+    color: var(--text-secondary);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+.chip-btn:hover {
+    color: #fff;
+    border-color: var(--accent);
+}
+
+/* Кнопка сборки */
+
+.build-btn {
+    width: 100%;
+    height: 48px;
+    font-size: 15px;
+    margin-top: 4px;
+}
+
+/* Предпросмотр BB-кода */
+
+.preview-wrap {
+    margin-top: 12px;
+    border: var(--border);
+    border-radius: 10px;
+    background: #141418;
+    overflow: hidden;
+}
+
+.preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+}
+
+.preview-head:hover {
+    color: var(--text-main);
+}
+
+.preview-textarea {
+    display: block;
+    width: 100%;
+    min-height: 160px;
+    border: none;
+    border-top: var(--border);
+    background: transparent;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 12px;
+    resize: vertical;
+    outline: none;
+}
+
+.preview-wrap.collapsed .preview-textarea {
+    display: none;
+}
+
+/* Кнопка «+ В слот» в ленте скриншотов */
+
+.slot-add-btn {
+    height: 22px;
+    padding: 0 8px;
+    border: var(--border);
+    border-radius: 5px;
+    background: var(--bg-main);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.slot-add-btn:hover {
+    color: #fff;
+    border-color: var(--accent);
+}
+
+/* Редактор шаблонов */
+
+.tpl-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+/* Ряд действий редактора: новый шаблон + обмен JSON (Milestone 4.2) */
+.tpl-exchange-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.tpl-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: #141418;
+    border: var(--border);
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.tpl-item .tpl-name {
+    min-width: 0;
+    word-break: break-all;
+}
+
+.tpl-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.mini-btn {
+    padding: 4px 10px;
+    border: var(--border);
+    border-radius: 6px;
+    background: var(--bg-main);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.mini-btn:hover {
+    color: #fff;
+    border-color: var(--accent);
+}
+
+.editor-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.editor-body {
+    resize: vertical;
+    min-height: 140px;
+    line-height: 1.5;
+}
+
+.cheatsheet-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin: 12px 0 6px;
+}
+
+.cheatsheet {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.tag-chip {
+    padding: 3px 8px;
+    border: var(--border);
+    border-radius: 6px;
+    background: var(--bg-main);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.tag-chip:hover {
+    color: #fff;
+    border-color: var(--accent);
+}
+
+/* ---------- Правая колонка (лента скриншотов) ---------- */
+
+.feed {
+    height: 100vh;
+    overflow-y: auto;
+    border-left: 1px solid #27272E;
+    background: #141418;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.feed-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 12px;
+    background: #141418;
+    border-bottom: var(--border);
+}
+
+.feed-header h2 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.feed-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.feed-empty {
+    color: var(--text-secondary);
+    font-size: 13px;
+    text-align: center;
+    padding: 32px 8px;
+    border: var(--border);
+    border-radius: 10px;
+}
+
+/* Карточка изображения в ленте */
+
+.shot-card {
+    background: var(--bg-panel);
+    border: var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+    flex-shrink: 0;
+}
+
+.shot-card img.preview {
+    width: 100%;
+    height: 160px;
+    object-fit: cover;
+    border-radius: 6px;
+    cursor: pointer;
+    display: block;
+}
+
+.shot-name-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+}
+
+.shot-name {
+    font-size: 12px;
+    color: var(--text-secondary);
+    word-break: break-all;
+    min-width: 0;
+}
+
+.order-btns {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.order-btn {
+    width: 22px;
+    height: 22px;
+    border: var(--border);
+    border-radius: 5px;
+    background: var(--bg-main);
+    color: var(--text-secondary);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.order-btn:hover {
+    color: #fff;
+    border-color: var(--accent);
+}
+
+.order-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+/* Статус-бейдж на превью */
+
+.shot-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(15, 15, 18, 0.85);
+    color: var(--text-secondary);
+}
+
+.shot-badge.remote {
+    background: #10B981;
+    color: #fff;
+}
+
+.copy-btn {
+    border: none;
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.copy-btn:hover {
+    background: rgba(255, 255, 255, 0.38);
+}
+
+/* Toast-уведомления */
+
+.toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 200;
+    max-width: 560px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.45;
+    background: var(--bg-panel);
+    border: 1px solid #27272E;
+    color: var(--text-main);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.toast[hidden] {
+    display: none;
+}
+
+.toast.error {
+    border-color: var(--accent);
+}
+
+.toast.ok {
+    border-color: #10B981;
+}
+
+.shot-delete {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(15, 15, 18, 0.85);
+    color: var(--text-main);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.shot-delete:hover {
+    background: var(--accent);
+    color: #fff;
+}
+
+/* ---------- Модальное окно просмотра ---------- */
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(15, 15, 18, 0.92);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    cursor: zoom-out;
+}
+
+.modal-overlay[hidden] {
+    display: none;
+}
+
+.modal-overlay img {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 8px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+}
+
+/* ============================================================
+   Milestone 4.1: шапка, кастомные дропдауны, автоподстановка,
+   drag-and-drop и туториал
+   ============================================================ */
+
+/* Правая часть шапки: кнопка обучения + бейдж сессии */
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.tutorial-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #222228;
+    border: 1px solid #32323C;
+    color: #F4F4F6;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.tutorial-btn:hover {
+    border-color: #E11D48;
+    background: #2B2B33;
+}
+
+/* ---------- Версия и автообновления (Milestone 5) ---------- */
+
+.version-badge {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #222228;
+    border: 1px solid #32323C;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.version-badge:hover {
+    border-color: #E11D48;
+    color: var(--text-main);
+    background: #2B2B33;
+}
+
+.version-badge:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.update-pill {
+    padding: 5px 12px;
+    border: none;
+    border-radius: 999px;
+    background: #10B981;
+    color: #fff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.update-pill:hover {
+    background: #0EA47A;
+}
+
+.update-pill:disabled {
+    opacity: 0.65;
+    cursor: default;
+}
+
+/* ---------- Кастомные тёмные выпадающие списки ---------- */
+
+.dropdown {
+    position: relative;
+    width: 100%;
+}
+
+.dd-trigger {
+    width: 100%;
+    background: #121215;
+    border: 1px solid #27272E;
+    border-radius: 8px;
+    padding: 9px 12px;
+    color: #F4F4F6;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    text-align: left;
+    transition: border-color 0.15s ease;
+}
+
+.dropdown.open .dd-trigger {
+    border-color: #E11D48;
+}
+
+.dd-value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dd-arrow {
+    color: #8E8E9A;
+    font-size: 11px;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+}
+
+.dropdown.open .dd-arrow {
+    transform: rotate(180deg);
+}
+
+.dd-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: #18181C;
+    border: 1px solid #32323C;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    z-index: 100;
+    overflow: hidden;
+}
+
+.dd-menu[hidden] {
+    display: none;
+}
+
+.dd-item {
+    padding: 9px 12px;
+    cursor: pointer;
+    border-left: 2px solid transparent;
+    transition: background 0.15s;
+    font-size: 13px;
+    color: #F4F4F6;
+}
+
+.dd-item:hover {
+    background: #222228;
+    border-left-color: #E11D48;
+}
+
+.dd-item.selected {
+    color: #fff;
+    font-weight: 600;
+}
+
+/* ---------- Карточка «Автоподстановка в шаблоны» (аккордеон) ---------- */
+
+.autofill-card {
+    padding: 0; /* шапка и тело задают отступы сами */
+}
+
+.autofill-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.autofill-header h3 {
+    margin: 0;
+}
+
+.autofill-header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.autofill-status {
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: #222228;
+    border: 1px solid #32323C;
+    border-radius: 999px;
+    padding: 3px 10px;
+}
+
+.autofill-arrow {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1;
+    transition: transform 0.2s ease;
+}
+
+.autofill-card.collapsed .autofill-arrow {
+    transform: rotate(-90deg);
+}
+
+.autofill-body {
+    padding: 14px 16px 16px;
+    border-top: 1px solid #27272E;
+}
+
+.autofill-card.collapsed .autofill-body {
+    display: none;
+}
+
+.autofill-subtitle {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin: 0 0 12px;
+    line-height: 1.45;
+}
+
+.autofill-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+    margin-bottom: 12px;
+}
+
+@media (max-width: 1100px) {
+    .autofill-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.autofill-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.autofill-field label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.autofill-tag {
+    font-size: 10px;
+    color: #52525B;
+    font-family: Consolas, 'Courier New', monospace;
+}
+
+/* ---------- Пользовательские кастомные теги ---------- */
+
+.custom-tags-section {
+    border-top: 1px solid #27272E;
+    padding-top: 12px;
+    margin-bottom: 14px;
+}
+
+.custom-tags-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.custom-tags-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.custom-tag-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 32px;
+    gap: 8px;
+    align-items: start;
+    margin-bottom: 8px;
+}
+
+.ct-name-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.ct-preview {
+    font-size: 10px;
+    color: #52525B;
+    font-family: Consolas, 'Courier New', monospace;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ct-delete {
+    width: 32px;
+    height: 38px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-panel);
+    border: var(--border);
+    border-radius: 8px;
+    color: var(--text-secondary);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ct-delete:hover {
+    background: #202026;
+    border-color: var(--accent);
+    color: var(--text-main);
+}
+
+/* ---------- Drag-and-Drop скриншотов ---------- */
+
+.shot-card.dragging {
+    opacity: 0.5;
+}
+
+.slot.drag-over {
+    border: 1px dashed #E11D48;
+    background: rgba(225, 29, 72, 0.08);
+}
+
+/* ---------- Spotlight-туториал (только ПК) ---------- */
+
+.tut-spotlight {
+    position: fixed;
+    z-index: 1001;
+    border-radius: 10px;
+    pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.78), 0 0 0 2px #E11D48;
+}
+
+.tut-card {
+    position: fixed;
+    z-index: 1002;
+    width: 320px;
+    max-width: 340px;
+    background: #18181C;
+    border: 1px solid #32323C;
+    border-radius: 12px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7);
+    padding: 16px;
+}
+
+/* Карточка строго по центру экрана — когда рамку подсветки показывать не к чему. */
+.tut-card.centered {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.tut-step-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    margin-bottom: 6px;
+}
+
+.tut-text {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-main);
+    margin-bottom: 14px;
+}
+
+.tut-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.tut-skip {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    padding: 6px 4px;
+}
+
+.tut-skip:hover {
+    color: var(--text-main);
+}
+
+/* ============================================================
+   Мобильный макет
+   ============================================================ */
+
+body.mobile {
+    min-height: 100vh;
+    padding: 20px;
+    background: var(--bg-main);
+    color: var(--text-main);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.mobile-title {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+
+.mobile-subtitle {
+    color: var(--text-secondary);
+    font-size: 12px;
+    margin-top: -10px;
+}
+
+.upload-btn {
+    width: 100%;
+    height: 64px;
+    background: #E11D48;
+    font-size: 16px;
+    font-weight: 600;
+    border-radius: 12px;
+    border: none;
+    color: #fff;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.upload-btn:hover {
+    background: var(--accent-hover);
+}
+
+.upload-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.upload-status {
+    font-size: 13px;
+    color: var(--text-secondary);
+    min-height: 18px;
+}
+
+.upload-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.upload-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--bg-panel);
+    border: var(--border);
+    border-radius: 10px;
+    font-size: 13px;
+}
+
+.upload-item .ok {
+    color: #22C55E;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.upload-item .fail {
+    color: var(--accent);
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.upload-item .name {
+    word-break: break-all;
+    min-width: 0;
+}
+
+/* ---------- Плашка «Добавить на экран Домой» (Milestone 4.1) ---------- */
+
+.home-hint {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: #18181C;
+    border: 1px solid #27272E;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+
+.home-hint span {
+    flex: 1;
+    min-width: 0;
+}
+
+.hint-q-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #222228;
+    border: 1px solid #32323C;
+    color: #F4F4F6;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+.hint-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    background: rgba(15, 15, 18, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.hint-modal-overlay[hidden] {
+    display: none;
+}
+
+.hint-modal {
+    width: 100%;
+    max-width: 360px;
+    background: #18181C;
+    border: 1px solid #32323C;
+    border-radius: 14px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7);
+    padding: 18px;
+}
+
+.hint-modal h3 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.hint-modal ol {
+    margin: 0 0 16px;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-main);
+}
+
+.hint-modal ol b {
+    color: #fff;
+}
+
+.hint-close-btn {
+    width: 100%;
+    height: 42px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}

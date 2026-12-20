@@ -1,0 +1,1504 @@
+/* Matreshka Helper — логика ПК-интерфейса (Milestone 3). */
+
+(function () {
+    'use strict';
+
+    const POLL_INTERVAL_MS = 3000;
+
+    const els = {
+        sessionName: document.getElementById('session-name'),
+        qrImage: document.getElementById('qr-image'),
+        mobileUrl: document.getElementById('mobile-url'),
+        newSessionBtn: document.getElementById('new-session-btn'),
+        ttlInput: document.getElementById('ttl-input'),
+        apiKeyLabel: document.getElementById('api-key-label'),
+        apiKeyInput: document.getElementById('api-key-input'),
+        apiKeyHint: document.getElementById('api-key-hint'),
+        saveSettingsBtn: document.getElementById('save-settings-btn'),
+        settingsFeedback: document.getElementById('settings-feedback'),
+        feedTitle: document.getElementById('feed-title'),
+        feedList: document.getElementById('feed-list'),
+        refreshBtn: document.getElementById('refresh-btn'),
+        uploadAllBtn: document.getElementById('upload-all-btn'),
+        modal: document.getElementById('viewer-modal'),
+        modalImage: document.getElementById('viewer-image'),
+        toast: document.getElementById('toast'),
+        drawerWrapper: document.getElementById('drawer-wrapper'),
+        drawerTab: document.getElementById('drawer-tab'),
+        phoneDot: document.getElementById('phone-dot'),
+        // Milestone 3: конструктор
+        tabFillBtn: document.getElementById('tab-fill-btn'),
+        tabEditorBtn: document.getElementById('tab-editor-btn'),
+        tabFill: document.getElementById('tab-fill'),
+        tabEditor: document.getElementById('tab-editor'),
+        profNick: document.getElementById('prof-nick'),
+        profServer: document.getElementById('prof-server'),
+        profFraction: document.getElementById('prof-fraction'),
+        profRank: document.getElementById('prof-rank'),
+        profVk: document.getElementById('prof-vk'),
+        saveProfileBtn: document.getElementById('save-profile-btn'),
+        tutorialBtn: document.getElementById('tutorial-btn'),
+        dynamicForm: document.getElementById('dynamic-form'),
+        buildBtn: document.getElementById('build-btn'),
+        previewWrap: document.getElementById('preview-wrap'),
+        previewHead: document.getElementById('preview-head'),
+        previewToggle: document.getElementById('preview-toggle'),
+        previewText: document.getElementById('preview-text'),
+        tplList: document.getElementById('tpl-list'),
+        newTplBtn: document.getElementById('new-tpl-btn'),
+        tplTitleInput: document.getElementById('tpl-title-input'),
+        tplBodyInput: document.getElementById('tpl-body-input'),
+        cheatsheet: document.getElementById('cheatsheet'),
+        saveTplBtn: document.getElementById('save-tpl-btn'),
+        // Milestone 4.2: обмен шаблонами в JSON
+        exportTplBtn: document.getElementById('export-tpl-btn'),
+        importTplBtn: document.getElementById('import-tpl-btn'),
+        importTplInput: document.getElementById('import-tpl-input'),
+        // Milestone 4.3: аккордеон «Автоподстановка» и кастомные теги
+        autofillCard: document.getElementById('autofill-card'),
+        autofillHeader: document.getElementById('autofill-header'),
+        autofillStatus: document.getElementById('autofill-status'),
+        addTagBtn: document.getElementById('add-tag-btn'),
+        customTagsList: document.getElementById('custom-tags-list'),
+        // Milestone 5: версия и автообновления
+        versionBadge: document.getElementById('version-badge'),
+        updateBtn: document.getElementById('update-btn'),
+    };
+
+    let currentFiles = [];      // Последний загруженный список файлов
+    let currentSession = null;  // Текущая сессия
+    let toastTimer = null;
+
+    // Состояние конструктора (Milestone 3)
+    let templates = [];
+    let activeTemplate = null;
+    let slotAssignments = {};   // {название_слота: [имена файлов]}
+    let activeSlotTitle = null;
+    let textValues = {};        // {название поля: значение}
+    let editingTemplateId = null;
+
+    /* ---------- Утилиты ---------- */
+
+    async function fetchJSON(url, options) {
+        const response = await fetch(url, options);
+        if (!response.ok) {
+            let detail = 'Ошибка запроса';
+            try {
+                const body = await response.json();
+                if (body && body.detail) detail = body.detail;
+            } catch (_) { /* тело не JSON */ }
+            throw new Error(detail);
+        }
+        return response.json();
+    }
+
+    function filesSignature(files) {
+        // Компактная строка для сравнения списков (имя, mtime, ссылка, провайдер).
+        return files.map(f => [f.filename, f.timestamp, f.remote_url || '', f.provider || ''].join(':')).join('|');
+    }
+
+    function showToast(text, type) {
+        els.toast.textContent = text;
+        els.toast.className = 'toast' + (type ? ' ' + type : '');
+        els.toast.hidden = false;
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { els.toast.hidden = true; }, 7000);
+    }
+
+    async function copyText(text) {
+        // Clipboard API не работает в http-контексте по IP — с фолбэком.
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch (_) { /* переходим к фолбэку */ }
+        try {
+            const area = document.createElement('textarea');
+            area.value = text;
+            area.style.position = 'fixed';
+            area.style.opacity = '0';
+            document.body.appendChild(area);
+            area.select();
+            const ok = document.execCommand('copy');
+            document.body.removeChild(area);
+            return ok;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function findFile(filename) {
+        return currentFiles.find(f => f.filename === filename) || null;
+    }
+
+    /* ---------- Кастомные тёмные выпадающие списки (Milestone 4.1) ---------- */
+
+    function createDropdown(containerId, onChange) {
+        const container = document.getElementById(containerId);
+        container.classList.add('dropdown');
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'dd-trigger';
+        const valueEl = document.createElement('span');
+        valueEl.className = 'dd-value';
+        const arrowEl = document.createElement('span');
+        arrowEl.className = 'dd-arrow';
+        arrowEl.textContent = '\u25BE';
+        trigger.appendChild(valueEl);
+        trigger.appendChild(arrowEl);
+
+        const menu = document.createElement('div');
+        menu.className = 'dd-menu';
+        menu.hidden = true;
+
+        container.appendChild(trigger);
+        container.appendChild(menu);
+
+        let items = [];
+        let currentValue = '';
+
+        function renderMenu() {
+            menu.innerHTML = '';
+            for (const item of items) {
+                const el = document.createElement('div');
+                el.className = 'dd-item';
+                if (item.value === currentValue) el.classList.add('selected');
+                el.textContent = item.label;
+                el.addEventListener('click', () => {
+                    currentValue = item.value;
+                    valueEl.textContent = item.label;
+                    close();
+                    if (onChange) onChange(currentValue);
+                });
+                menu.appendChild(el);
+            }
+        }
+
+        function open() { menu.hidden = false; container.classList.add('open'); }
+        function close() { menu.hidden = true; container.classList.remove('open'); }
+
+        trigger.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (menu.hidden) open(); else close();
+        });
+        // Закрытие при клике вне элемента.
+        document.addEventListener('click', () => close());
+
+        return {
+            setOptions(newItems) {
+                items = Array.isArray(newItems) ? newItems.slice() : [];
+                renderMenu();
+            },
+            getValue() { return currentValue; },
+            setValue(value) {
+                const item = items.find(i => i.value === value);
+                if (!item) return;
+                currentValue = item.value;
+                valueEl.textContent = item.label;
+                renderMenu();
+            },
+        };
+    }
+
+    const uploaderDD = createDropdown('uploader-dropdown', onUploaderChange);
+    const tplDD = createDropdown('tpl-dropdown', (id) => selectTemplate(id));
+
+    /* ---------- Информация и настройки ---------- */
+
+    // Локальное состояние API-ключей: при переключении хостинга значение
+    // текущего поля сохраняется в state предыдущего провайдера.
+    const apiKeysState = { freeimage: '', imgbb: '', imgur: '' };
+    let currentKeyProvider = 'freeimage';
+
+    const KEY_UI = {
+        freeimage: {
+            label: 'API ключ Freeimage.host',
+            placeholder: 'публичный, уже заполнен',
+            hint: 'Работает из коробки, свой ключ не обязателен',
+        },
+        imgbb: {
+            label: 'API ключ ImgBB',
+            placeholder: 'Вставьте ключ с https://imgbb.com',
+            hint: '',
+        },
+        imgur: {
+            label: 'Client-ID Imgur',
+            placeholder: 'Вставьте Client-ID с https://imgur.com',
+            hint: '',
+        },
+    };
+
+    function applyApiKeyField(provider) {
+        if (!KEY_UI[provider]) provider = 'freeimage';
+        const ui = KEY_UI[provider];
+        els.apiKeyLabel.textContent = ui.label;
+        els.apiKeyInput.placeholder = ui.placeholder;
+        els.apiKeyHint.textContent = ui.hint;
+        els.apiKeyInput.value = apiKeysState[provider] || '';
+        currentKeyProvider = provider;
+    }
+
+    function onUploaderChange(provider) {
+        // Сохраняем введённое значение текущего поля в state его провайдера.
+        apiKeysState[currentKeyProvider] = els.apiKeyInput.value.trim();
+        applyApiKeyField(provider);
+    }
+
+    async function loadInfo() {
+        try {
+            const info = await fetchJSON('/api/info');
+            els.sessionName.textContent = info.session;
+            currentSession = info.session;
+            els.mobileUrl.textContent = info.url;
+            if (info.qr_base64) els.qrImage.src = info.qr_base64;
+
+            const s = info.settings || {};
+            if (typeof s.cleanup_ttl_hours === 'number') els.ttlInput.value = s.cleanup_ttl_hours;
+            if (s.active_uploader) uploaderDD.setValue(s.active_uploader);
+            const keys = s.api_keys || {};
+            apiKeysState.freeimage = keys.freeimage || '';
+            apiKeysState.imgbb = keys.imgbb || '';
+            apiKeysState.imgur = keys.imgur || '';
+            applyApiKeyField(uploaderDD.getValue());
+        } catch (err) {
+            els.mobileUrl.textContent = 'Не удалось получить адрес: ' + err.message;
+        }
+    }
+
+    async function saveSettings() {
+        const hours = parseInt(els.ttlInput.value, 10);
+        if (!hours || hours < 1) {
+            els.settingsFeedback.textContent = 'Введите корректное число часов (от 1).';
+            return;
+        }
+        els.saveSettingsBtn.disabled = true;
+        try {
+            await fetchJSON('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    cleanup_ttl_hours: hours,
+                    active_uploader: uploaderDD.getValue(),
+                    api_keys: {
+                        freeimage: (apiKeysState.freeimage || '').trim(),
+                        imgbb: (apiKeysState.imgbb || '').trim(),
+                        imgur: (apiKeysState.imgur || '').trim(),
+                    },
+                }),
+            });
+            els.settingsFeedback.textContent = 'Настройки сохранены.';
+            showToast('Настройки сохранены.', 'ok');
+            await loadInfo();
+        } catch (err) {
+            els.settingsFeedback.textContent = 'Ошибка сохранения: ' + err.message;
+            showToast('Не удалось сохранить настройки: ' + err.message, 'error');
+        } finally {
+            els.saveSettingsBtn.disabled = false;
+        }
+    }
+
+    async function createNewSession() {
+        els.newSessionBtn.disabled = true;
+        try {
+            const info = await fetchJSON('/api/session/new', { method: 'POST' });
+            els.sessionName.textContent = info.session;
+            currentSession = info.session;
+            els.mobileUrl.textContent = info.url;
+            if (info.qr_base64) els.qrImage.src = info.qr_base64;
+            await loadFiles(true);
+        } catch (err) {
+            showToast('Не удалось создать сессию: ' + err.message, 'error');
+        } finally {
+            els.newSessionBtn.disabled = false;
+        }
+    }
+
+    /* ---------- Профиль игрока и автоподстановка (Milestone 3 / 4.3) ---------- */
+
+    // Системные имена тегов — зеркало RESERVED_TAG_NAMES на сервере.
+    const RESERVED_TAG_NAMES = ['my_nick', 'server', 'fraction', 'rank', 'fraction_rank', 'vk', 'date'];
+
+    function normalizeTagKey(rawKey) {
+        return String(rawKey).trim().replace(/^\{+/, '').replace(/\}+$/, '').trim().toLowerCase()
+            .replace(/[^a-z0-9_]/g, '');
+    }
+
+    function updateAutofillStatus() {
+        const nick = els.profNick.value.trim();
+        const server = els.profServer.value.trim();
+        els.autofillStatus.textContent = nick ? (nick + ' \u2022 ' + (server || '\u2014') + ' сервер') : 'Не заполнено';
+    }
+
+    function isAutofillCollapsed() {
+        return els.autofillCard.classList.contains('collapsed');
+    }
+
+    function setAutofillCollapsed(collapsed) {
+        els.autofillCard.classList.toggle('collapsed', collapsed);
+        try { localStorage.setItem('mh_autofill_collapsed', collapsed ? '1' : '0'); } catch (_) { /* приватный режим */ }
+    }
+
+    function addCustomTagRow(name, value) {
+        const row = document.createElement('div');
+        row.className = 'custom-tag-row';
+
+        const nameWrap = document.createElement('div');
+        nameWrap.className = 'ct-name-wrap';
+        const nameInput = document.createElement('input');
+        nameInput.className = 'input';
+        nameInput.type = 'text';
+        nameInput.placeholder = 'имя_тега';
+        nameInput.value = name || '';
+        const preview = document.createElement('span');
+        preview.className = 'ct-preview';
+        nameWrap.appendChild(nameInput);
+        nameWrap.appendChild(preview);
+
+        function refreshPreview() {
+            const key = normalizeTagKey(nameInput.value);
+            preview.textContent = key ? '{' + key + '}' : '';
+        }
+        nameInput.addEventListener('input', () => { refreshPreview(); renderCheatsheet(); });
+        refreshPreview();
+
+        const valueInput = document.createElement('input');
+        valueInput.className = 'input';
+        valueInput.type = 'text';
+        valueInput.placeholder = 'Значение для автоподстановки';
+        valueInput.value = value || '';
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'ct-delete';
+        delBtn.type = 'button';
+        delBtn.textContent = '\u00D7';
+        delBtn.title = 'Удалить тег';
+        delBtn.addEventListener('click', () => { row.remove(); renderCheatsheet(); });
+
+        row.appendChild(nameWrap);
+        row.appendChild(valueInput);
+        row.appendChild(delBtn);
+        els.customTagsList.appendChild(row);
+    }
+
+    function renderCustomTags(tags) {
+        els.customTagsList.innerHTML = '';
+        for (const [key, value] of Object.entries(tags || {})) {
+            addCustomTagRow(key, value);
+        }
+    }
+
+    function collectCustomTags() {
+        const tags = {};
+        for (const row of els.customTagsList.querySelectorAll('.custom-tag-row')) {
+            const nameInput = row.querySelector('input[placeholder="имя_тега"]');
+            const valueInput = row.querySelector('input[placeholder="Значение для автоподстановки"]');
+            if (!nameInput || !valueInput) continue;
+            const key = normalizeTagKey(nameInput.value);
+            if (!key || RESERVED_TAG_NAMES.includes(key)) continue;
+            tags[key] = valueInput.value.trim();
+        }
+        return tags;
+    }
+
+    async function loadProfile() {
+        try {
+            const profile = await fetchJSON('/api/profile');
+            els.profNick.value = profile.my_nick || '';
+            els.profServer.value = profile.server || '';
+            els.profFraction.value = profile.fraction || '';
+            els.profRank.value = profile.rank || '';
+            els.profVk.value = profile.vk_link || '';
+            renderCustomTags(profile.custom_tags || {});
+            renderCheatsheet();
+            updateAutofillStatus();
+            // Свёрнут при загрузке, если сохранено свёрнутое состояние
+            // либо ник уже заполнен (и явного раскрытия не было).
+            let storedCollapsed = null;
+            try { storedCollapsed = localStorage.getItem('mh_autofill_collapsed'); } catch (_) { /* приватный режим */ }
+            const nickFilled = els.profNick.value.trim() !== '';
+            setAutofillCollapsed(storedCollapsed === '1' || (storedCollapsed !== '0' && nickFilled));
+        } catch (err) {
+            console.error('Не удалось загрузить профиль:', err);
+        }
+    }
+
+    async function saveProfile() {
+        els.saveProfileBtn.disabled = true;
+        try {
+            await fetchJSON('/api/profile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    my_nick: els.profNick.value.trim(),
+                    server: els.profServer.value.trim(),
+                    fraction: els.profFraction.value.trim(),
+                    rank: els.profRank.value.trim(),
+                    vk_link: els.profVk.value.trim(),
+                    custom_tags: collectCustomTags(),
+                }),
+            });
+            updateAutofillStatus();
+            showToast('Данные сохранены.', 'ok');
+        } catch (err) {
+            showToast('Не удалось сохранить профиль: ' + err.message, 'error');
+        } finally {
+            els.saveProfileBtn.disabled = false;
+        }
+    }
+
+    /* ---------- Шаблоны и динамическая форма (Milestone 3) ---------- */
+
+    const TEXT_TAG_RE = /\{text:([^}]+)\}/g;
+    const IMG_TAG_RE = /\{img:([^}]+)\}/g;
+
+    function extractTags(body, re) {
+        const labels = [];
+        const rx = new RegExp(re.source, 'g');
+        let match;
+        while ((match = rx.exec(body)) !== null) {
+            if (!labels.includes(match[1])) labels.push(match[1]);
+        }
+        return labels;
+    }
+
+    async function loadTemplates() {
+        try {
+            const data = await fetchJSON('/api/templates');
+            templates = Array.isArray(data.templates) ? data.templates : [];
+        } catch (err) {
+            console.error('Не удалось загрузить шаблоны:', err);
+            templates = [];
+        }
+        renderTemplateSelect();
+        renderEditorList();
+    }
+
+    function renderTemplateSelect() {
+        const prev = tplDD.getValue();
+
+        if (templates.length === 0) {
+            tplDD.setOptions([{ value: '', label: 'Нет шаблонов — создайте в редакторе' }]);
+            activeTemplate = null;
+            renderDynamicForm();
+            return;
+        }
+
+        tplDD.setOptions(templates.map(t => ({ value: t.id, label: t.title })));
+        const exists = templates.some(t => t.id === prev);
+        tplDD.setValue(exists ? prev : templates[0].id);
+        selectTemplate(tplDD.getValue());
+    }
+
+    function selectTemplate(id) {
+        activeTemplate = templates.find(t => t.id === id) || null;
+        renderDynamicForm();
+    }
+
+    function renderDynamicForm() {
+        els.dynamicForm.innerHTML = '';
+        textValues = {};
+        slotAssignments = {};
+        activeSlotTitle = null;
+
+        if (!activeTemplate) {
+            const empty = document.createElement('div');
+            empty.className = 'chips-empty';
+            empty.textContent = 'Выберите шаблон или создайте новый в редакторе.';
+            els.dynamicForm.appendChild(empty);
+            return;
+        }
+
+        // Текстовые поля для всех {text:...}
+        for (const label of extractTags(activeTemplate.body, TEXT_TAG_RE)) {
+            const field = document.createElement('div');
+            field.className = 'dyn-field';
+
+            const lab = document.createElement('label');
+            lab.textContent = label;
+
+            const ta = document.createElement('textarea');
+            ta.className = 'input dyn-text';
+            ta.rows = 2;
+            ta.placeholder = label;
+            ta.addEventListener('input', () => { textValues[label] = ta.value; });
+
+            field.appendChild(lab);
+            field.appendChild(ta);
+            els.dynamicForm.appendChild(field);
+        }
+
+        // Слоты для скриншотов для всех {img:...}
+        const imgLabels = extractTags(activeTemplate.body, IMG_TAG_RE);
+        for (const label of imgLabels) {
+            slotAssignments[label] = [];
+            const slot = document.createElement('div');
+            slot.className = 'slot';
+            slot.dataset.slot = label;
+
+            const title = document.createElement('div');
+            title.className = 'slot-title';
+            title.textContent = label;
+
+            const chips = document.createElement('div');
+            chips.className = 'chips';
+
+            slot.appendChild(title);
+            slot.appendChild(chips);
+            slot.addEventListener('click', () => setActiveSlot(label));
+
+            // Drag-and-Drop: подсветка слота при наведении файла из ленты.
+            slot.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                slot.classList.add('drag-over');
+            });
+            slot.addEventListener('dragleave', () => {
+                slot.classList.remove('drag-over');
+            });
+            slot.addEventListener('drop', (e) => {
+                e.preventDefault();
+                slot.classList.remove('drag-over');
+                const filename = e.dataTransfer.getData('text/plain');
+                if (!filename || !findFile(filename)) return;
+                setActiveSlot(label);
+                addToActiveSlot(filename);
+            });
+
+            els.dynamicForm.appendChild(slot);
+        }
+
+        if (imgLabels.length > 0) setActiveSlot(imgLabels[0]);
+    }
+
+    function setActiveSlot(label) {
+        activeSlotTitle = label;
+        for (const slot of els.dynamicForm.querySelectorAll('.slot')) {
+            slot.classList.toggle('active', slot.dataset.slot === label);
+        }
+    }
+
+    function addToActiveSlot(filename) {
+        if (!activeSlotTitle) {
+            showToast('Сначала выберите шаблон со слотом для скриншотов.', 'error');
+            return;
+        }
+        const list = slotAssignments[activeSlotTitle];
+        if (list.includes(filename)) return;
+        list.push(filename);
+        renderChips(activeSlotTitle);
+    }
+
+    function moveChip(label, index, delta) {
+        const list = slotAssignments[label] || [];
+        const target = index + delta;
+        if (target < 0 || target >= list.length) return;
+        const tmp = list[index];
+        list[index] = list[target];
+        list[target] = tmp;
+        renderChips(label);
+    }
+
+    function removeChip(label, filename) {
+        slotAssignments[label] = (slotAssignments[label] || []).filter(n => n !== filename);
+        renderChips(label);
+    }
+
+    function renderChips(label) {
+        const slot = Array.from(els.dynamicForm.querySelectorAll('.slot'))
+            .find(s => s.dataset.slot === label);
+        if (!slot) return;
+
+        const chipsEl = slot.querySelector('.chips');
+        chipsEl.innerHTML = '';
+
+        // Отвязываем файлы, удалённые с диска.
+        slotAssignments[label] = (slotAssignments[label] || [])
+            .filter(fn => currentFiles.some(f => f.filename === fn));
+
+        if (slotAssignments[label].length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'chips-empty';
+            empty.textContent = 'Пусто. Кликните «+ В слот» на скриншоте справа.';
+            chipsEl.appendChild(empty);
+            return;
+        }
+
+        slotAssignments[label].forEach((filename, index) => {
+            const chip = document.createElement('div');
+            chip.className = 'chip';
+
+            const name = document.createElement('span');
+            name.className = 'chip-name';
+            name.textContent = filename;
+            chip.appendChild(name);
+
+            const leftBtn = document.createElement('button');
+            leftBtn.className = 'chip-btn';
+            leftBtn.type = 'button';
+            leftBtn.textContent = '\u2190';
+            leftBtn.title = 'Сдвинуть влево';
+            leftBtn.disabled = index === 0;
+            leftBtn.addEventListener('click', (e) => { e.stopPropagation(); moveChip(label, index, -1); });
+
+            const rightBtn = document.createElement('button');
+            rightBtn.className = 'chip-btn';
+            rightBtn.type = 'button';
+            rightBtn.textContent = '\u2192';
+            rightBtn.title = 'Сдвинуть вправо';
+            rightBtn.disabled = index === slotAssignments[label].length - 1;
+            rightBtn.addEventListener('click', (e) => { e.stopPropagation(); moveChip(label, index, 1); });
+
+            const delBtn = document.createElement('button');
+            delBtn.className = 'chip-btn';
+            delBtn.type = 'button';
+            delBtn.textContent = '\u00D7';
+            delBtn.title = 'Отвязать';
+            delBtn.addEventListener('click', (e) => { e.stopPropagation(); removeChip(label, filename); });
+
+            chip.appendChild(leftBtn);
+            chip.appendChild(rightBtn);
+            chip.appendChild(delBtn);
+            chipsEl.appendChild(chip);
+        });
+    }
+
+    function renderAllChips() {
+        for (const label of Object.keys(slotAssignments)) renderChips(label);
+    }
+
+    /* ---------- Сборка BB-кода (Milestone 3) ---------- */
+
+    function formatDate(d) {
+        const pad = n => String(n).padStart(2, '0');
+        return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear();
+    }
+
+    async function buildBBCode() {
+        if (!activeTemplate) {
+            showToast('Выберите шаблон отчёта.', 'error');
+            return;
+        }
+
+        els.buildBtn.disabled = true;
+        const originalText = els.buildBtn.textContent;
+        try {
+            // 1. Все привязанные файлы должны быть на фотохостинге.
+            const assigned = [];
+            for (const list of Object.values(slotAssignments)) {
+                for (const fn of list) if (!assigned.includes(fn)) assigned.push(fn);
+            }
+            const missing = assigned.filter(fn => {
+                const f = findFile(fn);
+                return !f || !f.remote_url;
+            });
+            if (missing.length > 0) {
+                els.buildBtn.textContent = 'Загрузка на хостинг...';
+                try {
+                    await fetchJSON('/api/upload-remote', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ filenames: missing }),
+                    });
+                } catch (err) {
+                    showToast('Не удалось загрузить файлы на хостинг: ' + err.message, 'error');
+                    return;
+                }
+                await loadFiles(true);
+
+                // Повторная проверка: если что-то всё ещё без ссылки — прерываем.
+                const stillLocal = assigned.filter(fn => {
+                    const f = findFile(fn);
+                    return !f || !f.remote_url;
+                });
+                if (stillLocal.length > 0) {
+                    showToast('Файлы не были загружены на хостинг: ' + stillLocal.join(', ')
+                        + '. Проверьте API ключ или переключите хостинг в настройках.', 'error');
+                    return;
+                }
+            }
+
+            // 2. Подстановка тегов.
+            let body = activeTemplate.body;
+            const profile = {
+                my_nick: els.profNick.value.trim(),
+                server: els.profServer.value.trim(),
+                fraction: els.profFraction.value.trim(),
+                rank: els.profRank.value.trim(),
+                vk_link: els.profVk.value.trim(),
+            };
+
+            // Совмещённый тег {fraction_rank}: оба поля — «Фракция | Ранг»,
+            // заполнено только одно — подставляется без разделителя.
+            const fractionRank = [profile.fraction, profile.rank].filter(Boolean).join(' | ');
+
+            body = body.replace(/\{my_nick\}/g, profile.my_nick);
+            body = body.replace(/\{server\}/g, profile.server);
+            body = body.replace(/\{fraction_rank\}/g, fractionRank);
+            body = body.replace(/\{fraction\}/g, profile.fraction);
+            body = body.replace(/\{rank\}/g, profile.rank);
+            body = body.replace(/\{vk\}/g, profile.vk_link);
+            body = body.replace(/\{date\}/g, formatDate(new Date()));
+
+            // Пользовательские кастомные теги: заменяем и исходный {Ключ},
+            // и нормализованный {ключ} (как это делает сервер при сохранении).
+            for (const row of els.customTagsList.querySelectorAll('.custom-tag-row')) {
+                const nameInput = row.querySelector('input[placeholder="имя_тега"]');
+                const valueInput = row.querySelector('input[placeholder="Значение для автоподстановки"]');
+                if (!nameInput || !valueInput) continue;
+                const key = normalizeTagKey(nameInput.value);
+                if (!key || RESERVED_TAG_NAMES.includes(key)) continue;
+                const value = valueInput.value.trim();
+                const rawKey = nameInput.value.trim().replace(/^\{+/, '').replace(/\}+$/, '');
+                if (rawKey) body = body.split('{' + rawKey + '}').join(value);
+                body = body.split('{' + key + '}').join(value);
+            }
+
+            body = body.replace(TEXT_TAG_RE, (match, label) => textValues[label] || '');
+            body = body.replace(IMG_TAG_RE, (match, label) => {
+                const names = slotAssignments[label] || [];
+                return names.map(fn => {
+                    const f = findFile(fn);
+                    return (f && f.remote_url) ? '[IMG]' + f.remote_url + '[/IMG]' : '';
+                }).filter(Boolean).join('\n');
+            });
+
+            // 3. Копирование и предпросмотр.
+            const ok = await copyText(body);
+            showToast(ok ? 'BB-код скопирован в буфер!' : 'Не удалось скопировать BB-код — он открыт в предпросмотре ниже.', ok ? 'ok' : 'error');
+
+            els.previewWrap.hidden = false;
+            els.previewWrap.classList.remove('collapsed');
+            els.previewToggle.textContent = '\u25BC';
+            els.previewText.value = body;
+        } catch (err) {
+            showToast('Ошибка сборки BB-кода: ' + err.message, 'error');
+        } finally {
+            els.buildBtn.disabled = false;
+            els.buildBtn.textContent = originalText;
+        }
+    }
+
+    /* ---------- Редактор шаблонов (Milestone 3) ---------- */
+
+    const CHEATSHEET_TAGS = [
+        '{my_nick}', '{server}', '{fraction}', '{rank}', '{fraction_rank}', '{vk}', '{date}',
+        '{text:Название поля}', '{img:Название блока скринов}',
+    ];
+
+    function renderEditorList() {
+        els.tplList.innerHTML = '';
+        if (templates.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'chips-empty';
+            empty.textContent = 'Шаблонов пока нет — нажмите «+ Новый шаблон».';
+            els.tplList.appendChild(empty);
+            return;
+        }
+
+        for (const tpl of templates) {
+            const item = document.createElement('div');
+            item.className = 'tpl-item';
+
+            const name = document.createElement('span');
+            name.className = 'tpl-name';
+            name.textContent = tpl.title;
+            item.appendChild(name);
+
+            const actions = document.createElement('div');
+            actions.className = 'tpl-actions';
+
+            const editBtn = document.createElement('button');
+            editBtn.className = 'mini-btn';
+            editBtn.type = 'button';
+            editBtn.textContent = 'Редактировать';
+            editBtn.addEventListener('click', () => startEditTemplate(tpl.id));
+
+            const delBtn = document.createElement('button');
+            delBtn.className = 'mini-btn';
+            delBtn.type = 'button';
+            delBtn.textContent = 'Удалить';
+            delBtn.addEventListener('click', () => deleteTemplate(tpl.id, tpl.title));
+
+            actions.appendChild(editBtn);
+            actions.appendChild(delBtn);
+            item.appendChild(actions);
+            els.tplList.appendChild(item);
+        }
+    }
+
+    function startEditTemplate(id) {
+        const tpl = templates.find(t => t.id === id);
+        if (!tpl) return;
+        editingTemplateId = id;
+        els.tplTitleInput.value = tpl.title;
+        els.tplBodyInput.value = tpl.body;
+        els.tplTitleInput.focus();
+    }
+
+    function startNewTemplate() {
+        editingTemplateId = null;
+        els.tplTitleInput.value = '';
+        els.tplBodyInput.value = '';
+        els.tplTitleInput.focus();
+    }
+
+    async function saveTemplate() {
+        const title = els.tplTitleInput.value.trim();
+        const body = els.tplBodyInput.value;
+        if (!title) {
+            showToast('Укажите название шаблона.', 'error');
+            return;
+        }
+        if (!body.trim()) {
+            showToast('Тело шаблона не может быть пустым.', 'error');
+            return;
+        }
+
+        els.saveTplBtn.disabled = true;
+        try {
+            const res = await fetchJSON('/api/templates', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: editingTemplateId || '', title, body }),
+            });
+            showToast('Шаблон сохранён.', 'ok');
+            await loadTemplates();
+            // Открываем сохранённый шаблон в выпадающем списке.
+            if (res.template && templates.some(t => t.id === res.template.id)) {
+                tplDD.setValue(res.template.id);
+                selectTemplate(res.template.id);
+            }
+        } catch (err) {
+            showToast('Не удалось сохранить шаблон: ' + err.message, 'error');
+        } finally {
+            els.saveTplBtn.disabled = false;
+        }
+    }
+
+    async function deleteTemplate(id, title) {
+        if (!confirm('Удалить шаблон «' + title + '»?')) return;
+        try {
+            await fetchJSON('/api/templates/' + encodeURIComponent(id), { method: 'DELETE' });
+            showToast('Шаблон удалён.', 'ok');
+            if (editingTemplateId === id) startNewTemplate();
+            await loadTemplates();
+        } catch (err) {
+            showToast('Не удалось удалить шаблон: ' + err.message, 'error');
+        }
+    }
+
+    function insertTagAtCursor(tag) {
+        const ta = els.tplBodyInput;
+        const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+        ta.value = ta.value.slice(0, pos) + tag + ta.value.slice(pos);
+        ta.focus();
+        ta.selectionStart = ta.selectionEnd = pos + tag.length;
+    }
+
+    /* ---------- Экспорт/импорт шаблонов в JSON (Milestone 4.2) ---------- */
+
+    function exportTemplates() {
+        // Скачивание через скрытую ссылку: сервер отдаёт файл с Content-Disposition.
+        const link = document.createElement('a');
+        link.href = '/api/templates/export';
+        link.download = 'matreshka_templates.json';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    async function importTemplates(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        els.importTplBtn.disabled = true;
+        try {
+            const res = await fetchJSON('/api/templates/import', { method: 'POST', body: formData });
+            showToast('Импортировано шаблонов: ' + (res.imported || 0), 'ok');
+            await loadTemplates();
+        } catch (err) {
+            showToast('Не удалось импортировать шаблоны: ' + err.message, 'error');
+        } finally {
+            els.importTplBtn.disabled = false;
+            els.importTplInput.value = '';
+        }
+    }
+
+    function renderCheatsheet() {
+        els.cheatsheet.innerHTML = '';
+        const tags = CHEATSHEET_TAGS.slice();
+        // Дорисовываем сохранённые пользовательские теги (без дублей с системными).
+        for (const row of els.customTagsList.querySelectorAll('.custom-tag-row')) {
+            const nameInput = row.querySelector('input[placeholder="имя_тега"]');
+            if (!nameInput) continue;
+            const key = normalizeTagKey(nameInput.value);
+            if (!key || RESERVED_TAG_NAMES.includes(key)) continue;
+            const tag = '{' + key + '}';
+            if (tags.includes(tag)) continue;
+            tags.push(tag);
+        }
+        for (const tag of tags) {
+            const chip = document.createElement('button');
+            chip.className = 'tag-chip';
+            chip.type = 'button';
+            chip.textContent = tag;
+            chip.addEventListener('click', () => insertTagAtCursor(tag));
+            els.cheatsheet.appendChild(chip);
+        }
+    }
+
+    /* ---------- Лента скриншотов ---------- */
+
+    function buildBadge(file) {
+        const badge = document.createElement('div');
+        if (file.remote_url) {
+            badge.className = 'shot-badge remote';
+            const label = document.createElement('span');
+            label.textContent = file.provider || 'хостинг';
+            badge.appendChild(label);
+
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'copy-btn';
+            copyBtn.type = 'button';
+            copyBtn.textContent = 'Копировать [IMG]';
+            copyBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const bbcode = '[IMG]' + file.remote_url + '[/IMG]';
+                const ok = await copyText(bbcode);
+                showToast(ok ? 'BB-код скопирован в буфер обмена.' : 'Не удалось скопировать текст.', ok ? 'ok' : 'error');
+            });
+            badge.appendChild(copyBtn);
+        } else {
+            badge.className = 'shot-badge';
+            badge.textContent = 'Локально';
+        }
+        return badge;
+    }
+
+    function renderFeed(files) {
+        els.feedTitle.textContent = 'Скриншоты (' + files.length + ')';
+        els.feedList.innerHTML = '';
+
+        if (files.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'feed-empty';
+            empty.textContent = 'Пока пусто. Скиньте скриншоты с телефона по QR-коду.';
+            els.feedList.appendChild(empty);
+            return;
+        }
+
+        files.forEach((file, index) => {
+            const card = document.createElement('div');
+            card.className = 'shot-card';
+
+            // Drag-and-Drop: перетаскивание карточки в слот шаблона.
+            card.draggable = true;
+            card.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('text/plain', file.filename);
+                card.classList.add('dragging');
+            });
+            card.addEventListener('dragend', () => {
+                card.classList.remove('dragging');
+            });
+
+            const img = document.createElement('img');
+            img.className = 'preview';
+            img.src = file.url + '?v=' + file.timestamp;
+            img.alt = file.filename;
+            img.loading = 'lazy';
+            img.addEventListener('click', () => openViewer(file.url));
+            // Двойной клик — быстрая привязка к активному слоту.
+            img.addEventListener('dblclick', () => { closeViewer(); addToActiveSlot(file.filename); });
+            card.appendChild(img);
+
+            card.appendChild(buildBadge(file));
+
+            const delBtn = document.createElement('button');
+            delBtn.className = 'shot-delete';
+            delBtn.type = 'button';
+            delBtn.textContent = '\u00D7';
+            delBtn.title = 'Удалить файл';
+            delBtn.addEventListener('click', () => deleteFile(file.filename));
+            card.appendChild(delBtn);
+
+            const nameRow = document.createElement('div');
+            nameRow.className = 'shot-name-row';
+
+            const name = document.createElement('span');
+            name.className = 'shot-name';
+            name.textContent = file.filename;
+            nameRow.appendChild(name);
+
+            const controls = document.createElement('div');
+            controls.className = 'order-btns';
+
+            const addBtn = document.createElement('button');
+            addBtn.className = 'slot-add-btn';
+            addBtn.type = 'button';
+            addBtn.textContent = '+ В слот';
+            addBtn.title = 'Привязать к активному слоту шаблона';
+            addBtn.addEventListener('click', () => addToActiveSlot(file.filename));
+
+            const upBtn = document.createElement('button');
+            upBtn.className = 'order-btn';
+            upBtn.type = 'button';
+            upBtn.textContent = '\u2191';
+            upBtn.title = 'Поднять выше';
+            upBtn.disabled = index === 0;
+            upBtn.addEventListener('click', () => moveFile(index, -1));
+
+            const downBtn = document.createElement('button');
+            downBtn.className = 'order-btn';
+            downBtn.type = 'button';
+            downBtn.textContent = '\u2193';
+            downBtn.title = 'Опустить ниже';
+            downBtn.disabled = index === files.length - 1;
+            downBtn.addEventListener('click', () => moveFile(index, 1));
+
+            controls.appendChild(addBtn);
+            controls.appendChild(upBtn);
+            controls.appendChild(downBtn);
+            nameRow.appendChild(controls);
+            card.appendChild(nameRow);
+
+            els.feedList.appendChild(card);
+        });
+    }
+
+    async function loadFiles(force) {
+        try {
+            const data = await fetchJSON('/api/files');
+            currentSession = data.session;
+            if (force || filesSignature(data.files) !== filesSignature(currentFiles)) {
+                currentFiles = data.files;
+                renderFeed(currentFiles);
+                renderAllChips();
+            }
+        } catch (err) {
+            console.error('Не удалось загрузить список файлов:', err);
+        }
+    }
+
+    async function moveFile(index, delta) {
+        const target = index + delta;
+        if (target < 0 || target >= currentFiles.length) return;
+
+        const names = currentFiles.map(f => f.filename);
+        const tmp = names[index];
+        names[index] = names[target];
+        names[target] = tmp;
+
+        try {
+            await fetchJSON('/api/files/reorder', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order: names }),
+            });
+            await loadFiles(true);
+        } catch (err) {
+            showToast('Не удалось изменить порядок: ' + err.message, 'error');
+        }
+    }
+
+    async function deleteFile(filename) {
+        if (!confirm('Удалить файл "' + filename + '"?')) return;
+        try {
+            await fetchJSON('/api/files/' + encodeURIComponent(filename), { method: 'DELETE' });
+            await loadFiles(true);
+        } catch (err) {
+            showToast('Не удалось удалить файл: ' + err.message, 'error');
+        }
+    }
+
+    /* ---------- Пакетная загрузка на хостинг ---------- */
+
+    async function uploadAllToHosting() {
+        els.uploadAllBtn.disabled = true;
+        const originalText = els.uploadAllBtn.textContent;
+        els.uploadAllBtn.textContent = 'Загрузка...';
+        try {
+            const res = await fetchJSON('/api/upload-remote', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
+            });
+            await loadFiles(true);
+
+            if (res.errors && res.errors.length > 0) {
+                const first = res.errors[0];
+                showToast(
+                    'Ошибки загрузки (' + res.errors.length + '): ' + first.filename + ' — ' + first.error
+                    + '. Проверьте API ключ или переключите хостинг в настройках.',
+                    'error'
+                );
+            } else if (res.uploaded > 0) {
+                showToast('Загружено на хостинг: ' + res.uploaded + ' файл(ов) через ' + res.provider + '.', 'ok');
+            } else {
+                showToast('Нет файлов без ссылок — всё уже загружено.', 'ok');
+            }
+        } catch (err) {
+            showToast('Не удалось загрузить на хостинг: ' + err.message, 'error');
+        } finally {
+            els.uploadAllBtn.disabled = false;
+            els.uploadAllBtn.textContent = originalText;
+        }
+    }
+
+    /* ---------- Модальное окно ---------- */
+
+    function openViewer(url) {
+        els.modalImage.src = url;
+        els.modal.hidden = false;
+    }
+
+    function closeViewer() {
+        els.modal.hidden = true;
+        els.modalImage.src = '';
+    }
+
+    els.modal.addEventListener('click', closeViewer);
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !els.modal.hidden) closeViewer();
+    });
+
+    /* ---------- Выдвижная шторка подключения ---------- */
+
+    function isDrawerCollapsed() {
+        return els.drawerWrapper.classList.contains('collapsed');
+    }
+
+    function collapseDrawer() {
+        els.drawerWrapper.classList.add('collapsed');
+    }
+
+    function expandDrawer() {
+        els.drawerWrapper.classList.remove('collapsed');
+    }
+
+    function toggleDrawer() {
+        if (isDrawerCollapsed()) expandDrawer();
+        else collapseDrawer();
+    }
+
+    async function pollMobileStatus() {
+        try {
+            const status = await fetchJSON('/api/mobile/status');
+            // Индикатор онлайна телефона на язычке.
+            els.phoneDot.classList.toggle('online', status.is_online === true);
+            // Авто-сворачивание при первом обнаружении подключения телефона.
+            if (status.should_auto_collapse === true && !isDrawerCollapsed()) {
+                collapseDrawer();
+            }
+        } catch (_) {
+            // Сервер недоступен — помечаем телефон оффлайн, не мешаем пользователю.
+            els.phoneDot.classList.remove('online');
+        }
+    }
+
+    /* ---------- Вкладки конструктора ---------- */
+
+    function switchTab(name) {
+        const fillActive = name === 'fill';
+        els.tabFillBtn.classList.toggle('active', fillActive);
+        els.tabEditorBtn.classList.toggle('active', !fillActive);
+        els.tabFill.hidden = !fillActive;
+        els.tabEditor.hidden = fillActive;
+    }
+
+    /* ---------- Версия и автообновления (Milestone 5) ---------- */
+
+    let updateInfo = null; // Последний результат /api/update/check
+
+    async function loadVersionInfo() {
+        try {
+            const info = await fetchJSON('/api/version');
+            els.versionBadge.textContent = 'v' + (info.version || '?');
+            if (info.repo_configured === true) checkForUpdates(true);
+        } catch (err) {
+            console.error('Не удалось получить версию:', err);
+        }
+    }
+
+    async function checkForUpdates(silent) {
+        els.versionBadge.disabled = true;
+        try {
+            const result = await fetchJSON('/api/update/check');
+            updateInfo = result;
+            if (result.update_available === true && result.download_url) {
+                els.updateBtn.textContent = 'Обновить до v' + result.latest_version;
+                els.updateBtn.hidden = false;
+            } else {
+                els.updateBtn.hidden = true;
+                if (!silent) {
+                    showToast('Обновлений нет — установлена актуальная версия.', 'ok');
+                }
+            }
+        } catch (err) {
+            if (!silent) showToast('Не удалось проверить обновления: ' + err.message, 'error');
+        } finally {
+            els.versionBadge.disabled = false;
+        }
+    }
+
+    async function installUpdate() {
+        if (!updateInfo || !updateInfo.download_url) return;
+        const ok = confirm('Доступна новая версия v' + updateInfo.latest_version
+            + '. Скачать и установить обновление?');
+        if (!ok) return;
+
+        els.updateBtn.disabled = true;
+        els.updateBtn.textContent = 'Скачивание...';
+        try {
+            await fetchJSON('/api/update/install', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ download_url: updateInfo.download_url }),
+            });
+            showToast('Обновление установлено, перезапуск...', 'ok');
+            setTimeout(() => { window.location.reload(); }, 3000);
+        } catch (err) {
+            showToast('Не удалось установить обновление: ' + err.message, 'error');
+            els.updateBtn.disabled = false;
+            els.updateBtn.textContent = 'Обновить до v' + updateInfo.latest_version;
+        }
+    }
+
+    /* ---------- Инициализация и polling ---------- */
+
+    els.saveSettingsBtn.addEventListener('click', saveSettings);
+    els.apiKeyInput.addEventListener('input', () => {
+        apiKeysState[currentKeyProvider] = els.apiKeyInput.value;
+    });
+    els.newSessionBtn.addEventListener('click', createNewSession);
+    els.refreshBtn.addEventListener('click', () => loadFiles(true));
+    els.uploadAllBtn.addEventListener('click', uploadAllToHosting);
+    els.drawerTab.addEventListener('click', toggleDrawer);
+
+    els.tabFillBtn.addEventListener('click', () => switchTab('fill'));
+    els.tabEditorBtn.addEventListener('click', () => switchTab('editor'));
+    els.saveProfileBtn.addEventListener('click', saveProfile);
+    els.autofillHeader.addEventListener('click', () => setAutofillCollapsed(!isAutofillCollapsed()));
+    els.addTagBtn.addEventListener('click', () => addCustomTagRow('', ''));
+    els.profNick.addEventListener('input', updateAutofillStatus);
+    els.profServer.addEventListener('input', updateAutofillStatus);
+    els.tutorialBtn.addEventListener('click', startTutorial);
+    els.versionBadge.addEventListener('click', () => checkForUpdates(false));
+    els.updateBtn.addEventListener('click', installUpdate);
+    els.buildBtn.addEventListener('click', buildBBCode);
+    els.previewHead.addEventListener('click', () => {
+        const collapsed = els.previewWrap.classList.toggle('collapsed');
+        els.previewToggle.textContent = collapsed ? '\u25B6' : '\u25BC';
+    });
+    els.newTplBtn.addEventListener('click', startNewTemplate);
+    els.saveTplBtn.addEventListener('click', saveTemplate);
+    els.exportTplBtn.addEventListener('click', exportTemplates);
+    els.importTplBtn.addEventListener('click', () => els.importTplInput.click());
+    els.importTplInput.addEventListener('change', () => {
+        const file = els.importTplInput.files && els.importTplInput.files[0];
+        if (file) importTemplates(file);
+    });
+
+    /* ---------- Пошаговый Spotlight-туториал (только ПК, Milestone 4.1) ---------- */
+
+    const TUTORIAL_STEPS = [
+        {
+            target: () => document.getElementById('qr-box'),
+            text: 'Отсканируйте QR-код камерой телефона в той же Wi-Fi сети, чтобы быстро скидывать скриншоты.',
+            before: () => {
+                drawerWasCollapsedBeforeTutorial = isDrawerCollapsed();
+                expandDrawer();
+            },
+        },
+        {
+            target: () => document.getElementById('feed'),
+            text: 'Все отправленные с телефона скрины мгновенно появляются здесь. Вы можете менять их порядок стрелками \u2191/\u2193.',
+        },
+        {
+            target: () => document.querySelector('.constructor'),
+            text: 'Выберите готовый код подачи и один раз заполните свои данные (ник, фракцию, ранг) — они подставятся сами.',
+            before: () => {
+                // На этом шаге временно раскрываем аккордеон автоподстановки.
+                autofillWasCollapsedBeforeTutorial = isAutofillCollapsed();
+                autofillTouchedByTutorial = true;
+                setAutofillCollapsed(false);
+            },
+        },
+        {
+            target: () => document.getElementById('dynamic-form'),
+            text: 'Перетащите нужные скриншоты мышкой из правой ленты прямо в слот или нажмите «+ В слот».',
+        },
+        {
+            target: () => document.getElementById('build-btn'),
+            text: 'Нажмите кнопку — программа сама зальёт фото на хостинг и скопирует готовый код для форума в буфер обмена.',
+        },
+    ];
+
+    let tutorialActive = false;
+    let tutorialIndex = 0;
+    let drawerWasCollapsedBeforeTutorial = false;
+    let autofillWasCollapsedBeforeTutorial = false;
+    let autofillTouchedByTutorial = false;
+    let tutSpotlightEl = null;
+    let tutCardEl = null;
+
+    function buildTutCard() {
+        const card = document.createElement('div');
+        card.className = 'tut-card';
+
+        const label = document.createElement('div');
+        label.className = 'tut-step-label';
+        label.textContent = 'Шаг ' + (tutorialIndex + 1) + ' из ' + TUTORIAL_STEPS.length;
+        card.appendChild(label);
+
+        const text = document.createElement('div');
+        text.className = 'tut-text';
+        text.textContent = TUTORIAL_STEPS[tutorialIndex].text;
+        card.appendChild(text);
+
+        const actions = document.createElement('div');
+        actions.className = 'tut-actions';
+
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.className = 'tut-skip';
+        skipBtn.textContent = 'Пропустить';
+        skipBtn.addEventListener('click', finishTutorial);
+
+        const nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
+        nextBtn.className = 'btn';
+        nextBtn.textContent = tutorialIndex === TUTORIAL_STEPS.length - 1 ? 'Готово' : 'Далее \u2192';
+        nextBtn.addEventListener('click', () => {
+            if (tutorialIndex === TUTORIAL_STEPS.length - 1) finishTutorial();
+            else { tutorialIndex += 1; showTutorialStep(); }
+        });
+
+        actions.appendChild(skipBtn);
+        actions.appendChild(nextBtn);
+        card.appendChild(actions);
+        return card;
+    }
+
+    function positionTutCard(rect) {
+        const margin = 16;
+        const cardW = tutCardEl.offsetWidth;
+        const cardH = tutCardEl.offsetHeight;
+
+        // Предпочтительно под целью; если не влезает — над ней.
+        let top = rect.bottom + margin;
+        if (top + cardH > window.innerHeight - margin) {
+            top = rect.top - cardH - margin;
+        }
+        let left = rect.left + rect.width / 2 - cardW / 2;
+
+        // Жёсткий клампинг: карточка никогда не уходит за края окна браузера.
+        top = Math.min(Math.max(16, top), Math.max(16, window.innerHeight - cardH - 16));
+        left = Math.min(Math.max(16, left), Math.max(16, window.innerWidth - cardW - 16));
+
+        tutCardEl.style.top = top + 'px';
+        tutCardEl.style.left = left + 'px';
+    }
+
+    function clearTutLayers() {
+        if (tutSpotlightEl) { tutSpotlightEl.remove(); tutSpotlightEl = null; }
+        if (tutCardEl) { tutCardEl.remove(); tutCardEl = null; }
+    }
+
+    // Карточка по центру экрана — когда рамку показывать не к чему.
+    function showCenteredTutCard() {
+        clearTutLayers();
+        tutCardEl = buildTutCard();
+        tutCardEl.classList.add('centered');
+        document.body.appendChild(tutCardEl);
+    }
+
+    function renderSpotlight(target) {
+        // Прокручиваем цель в видимую зону (.work-content / .feed) до замеров.
+        target.scrollIntoView({ behavior: 'instant', block: 'center' });
+        const rect = target.getBoundingClientRect();
+
+        if (rect.width === 0 || rect.height === 0) {
+            // Цель невидима — скрываем только рамку, карточку показываем по центру.
+            showCenteredTutCard();
+            return;
+        }
+
+        clearTutLayers();
+
+        const spot = document.createElement('div');
+        spot.className = 'tut-spotlight';
+        spot.style.left = (rect.left - 4) + 'px';
+        spot.style.top = (rect.top - 4) + 'px';
+        spot.style.width = (rect.width + 8) + 'px';
+        spot.style.height = (rect.height + 8) + 'px';
+        document.body.appendChild(spot);
+        tutSpotlightEl = spot;
+
+        tutCardEl = buildTutCard();
+        document.body.appendChild(tutCardEl);
+        positionTutCard(rect);
+    }
+
+    async function showTutorialStep() {
+        const step = TUTORIAL_STEPS[tutorialIndex];
+        let needsSettleDelay = false;
+
+        if (step.before) {
+            step.before();
+            needsSettleDelay = true;
+        } else if (tutorialIndex > 0 && !isDrawerCollapsed()) {
+            // После шага 1 сворачиваем шторку, чтобы она не перекрывала рабочую зону.
+            collapseDrawer();
+            needsSettleDelay = true;
+        }
+        if (needsSettleDelay) {
+            // Даём анимации шторки завершиться, прежде чем мерить геометрию.
+            await new Promise(resolve => setTimeout(resolve, 400));
+        }
+
+        const target = step.target();
+        if (!target) {
+            // Элемент не найден в DOM — показываем только карточку по центру экрана.
+            showCenteredTutCard();
+            return;
+        }
+        renderSpotlight(target);
+    }
+
+    function startTutorial() {
+        if (tutorialActive) return;
+        tutorialActive = true;
+        tutorialIndex = 0;
+        autofillTouchedByTutorial = false;
+        showTutorialStep();
+    }
+
+    function finishTutorial() {
+        tutorialActive = false;
+        clearTutLayers();
+        try { localStorage.setItem('mh_tutorial_done', '1'); } catch (_) { /* приватный режим */ }
+        // Восстанавливаем исходное состояние шторки после туториала.
+        if (drawerWasCollapsedBeforeTutorial) collapseDrawer();
+        else expandDrawer();
+        // И возвращаем аккордеон автоподстановки в прежнее состояние,
+        // если туториал успел раскрыть его на своём шаге.
+        if (autofillTouchedByTutorial) setAutofillCollapsed(autofillWasCollapsedBeforeTutorial);
+    }
+
+    /* ---------- Инициализация и polling ---------- */
+
+    async function init() {
+        renderCheatsheet();
+        loadVersionInfo();
+        await Promise.all([loadInfo(), loadProfile(), loadTemplates()]);
+        await loadFiles(true);
+        setInterval(() => { loadFiles(false); pollMobileStatus(); }, POLL_INTERVAL_MS);
+
+        // Автозапуск туториала при первом открытии ПК-страницы.
+        let tutorialDone = false;
+        try { tutorialDone = localStorage.getItem('mh_tutorial_done') === '1'; } catch (_) { /* приватный режим */ }
+        if (!tutorialDone) setTimeout(startTutorial, 600);
+    }
+
+    init();
+})();

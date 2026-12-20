@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Matreshka Helper — LAN Sync</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="desktop">
+
+    <!-- Левая колонка: рабочая зона -->
+    <main class="work-area">
+        <header class="desktop-header">
+            <div class="desktop-title">MATRESHKA HELPER // LAN SYNC</div>
+            <div class="header-right">
+                <button class="version-badge" id="version-badge" type="button" title="Текущая версия — кликните, чтобы проверить обновления">v…</button>
+                <button class="update-pill" id="update-btn" type="button" hidden>Обновить</button>
+                <button class="tutorial-btn" id="tutorial-btn" type="button" title="Показать обучение">?</button>
+                <div class="session-badge"><span class="dot"></span><span id="session-name">…</span></div>
+            </div>
+        </header>
+
+        <!-- Выдвижная верхняя шторка: подключение + настройки.
+             Расположена прямым ребёнком .work-area (вне .work-content),
+             чтобы пилюля-язычок могла наезжать на нижнюю границу шапки. -->
+        <div class="top-drawer-wrapper" id="drawer-wrapper">
+            <section class="card top-drawer-body" id="drawer-body">
+                <!-- Подключение телефона -->
+                <div class="connect-card">
+                    <div class="qr-box" id="qr-box">
+                        <img id="qr-image" alt="QR-код для подключения телефона" src="">
+                    </div>
+                    <div class="connect-info">
+                        <h3>Подключение телефона</h3>
+                        <div class="connect-url" id="mobile-url">Определение адреса…</div>
+                        <div class="connect-hint">
+                            Отсканируйте QR-код камерой телефона, подключитесь к той же Wi-Fi сети
+                            и откройте ссылку вручную, если сканер недоступен.
+                        </div>
+                        <button class="btn" id="new-session-btn" type="button">Новая сессия</button>
+                    </div>
+                </div>
+
+                <!-- Единая форма настроек: TTL и фотохостинг (IP определяется автоматически) -->
+                <div class="drawer-settings">
+                    <h3>Настройки и фотохостинг</h3>
+                    <div class="settings-grid">
+                        <div class="settings-field">
+                            <label for="ttl-input">Автоудаление скринов (часов)</label>
+                            <input class="input" id="ttl-input" type="number" min="1" max="8760" step="1" value="24">
+                            <div class="field-hint">Старые папки с фото автоматически удаляются с ПК через указанное время</div>
+                        </div>
+                        <div class="settings-field" style="width: 240px;">
+                            <label>Активный хостинг</label>
+                            <div id="uploader-dropdown"></div>
+                        </div>
+                    </div>
+                    <!-- Динамическое поле API-ключа: показывается только для выбранного хостинга -->
+                    <div class="settings-field" style="width: 100%; margin-top: 12px;">
+                        <label for="api-key-input" id="api-key-label">API ключ</label>
+                        <input class="input" id="api-key-input" type="text" autocomplete="off">
+                        <div class="field-hint" id="api-key-hint"></div>
+                    </div>
+                    <div class="settings-row" style="margin-top: 12px;">
+                        <button class="btn" id="save-settings-btn" type="button">Сохранить настройки</button>
+                    </div>
+                    <div class="save-feedback" id="settings-feedback"></div>
+                </div>
+            </section>
+
+            <!-- Язычок-переключатель шторки -->
+            <button class="top-drawer-tab" id="drawer-tab" type="button" title="Показать/скрыть панель подключения">
+                <span class="phone-dot" id="phone-dot"></span>
+                <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true">
+                    <path d="M1 1l4 4 4-4" stroke="#8E8E9A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Контент под шапкой (отступы 24px задаёт этот контейнер) -->
+        <div class="work-content">
+
+        <!-- Аккордеон «Автоподстановка в шаблоны» — на самом верху рабочей зоны -->
+        <section class="card autofill-card" id="autofill-card">
+            <div class="autofill-header" id="autofill-header">
+                <h3>Автоподстановка в шаблоны</h3>
+                <div class="autofill-header-right">
+                    <span class="autofill-status" id="autofill-status">Не заполнено</span>
+                    <span class="autofill-arrow" aria-hidden="true">&#9662;</span>
+                </div>
+            </div>
+            <div class="autofill-body">
+                <div class="autofill-subtitle">Эти данные автоматически подставляются вместо тегов при сборке отчёта</div>
+                <div class="autofill-grid">
+                    <div class="autofill-field">
+                        <label for="prof-nick">Nick_Name</label>
+                        <input class="input" id="prof-nick" type="text" placeholder="Ваш Nick_Name">
+                        <span class="autofill-tag">{my_nick}</span>
+                    </div>
+                    <div class="autofill-field">
+                        <label for="prof-server">Сервер</label>
+                        <input class="input" id="prof-server" type="text" placeholder="30">
+                        <span class="autofill-tag">{server}</span>
+                    </div>
+                    <div class="autofill-field">
+                        <label for="prof-fraction">Фракция</label>
+                        <input class="input" id="prof-fraction" type="text" placeholder="МВД">
+                        <span class="autofill-tag">{fraction}</span>
+                    </div>
+                    <div class="autofill-field">
+                        <label for="prof-rank">Ранг / Должность</label>
+                        <input class="input" id="prof-rank" type="text" placeholder="Ст. Лейтенант">
+                        <span class="autofill-tag">{rank}</span>
+                    </div>
+                    <div class="autofill-field">
+                        <label for="prof-vk">Ссылка на ВК</label>
+                        <input class="input" id="prof-vk" type="text" placeholder="https://vk.com/...">
+                        <span class="autofill-tag">{vk}</span>
+                    </div>
+                </div>
+
+                <!-- Пользовательские постоянные теги (Milestone 4.3) -->
+                <div class="custom-tags-section">
+                    <div class="custom-tags-head">
+                        <span class="custom-tags-title">Пользовательские теги</span>
+                        <button class="btn secondary compact" id="add-tag-btn" type="button">+ Добавить тег</button>
+                    </div>
+                    <div id="custom-tags-list"></div>
+                </div>
+
+                <button class="btn secondary" id="save-profile-btn" type="button">Сохранить данные</button>
+            </div>
+        </section>
+
+        <!-- Конструктор «Кодов подачи» (Milestone 3) -->
+        <section class="card constructor">
+            <div class="tabs-segmented">
+                <button class="tab-btn active" id="tab-fill-btn" type="button">Заполнение отчета</button>
+                <button class="tab-btn" id="tab-editor-btn" type="button">Редактор шаблонов</button>
+            </div>
+
+            <!-- Вкладка 1: Заполнение отчета -->
+            <div class="tab-panel" id="tab-fill">
+                <!-- Выбор шаблона — на самом верху вкладки -->
+                <div class="tpl-select-row" id="tpl-select-row">
+                    <label>Шаблон отчёта</label>
+                    <div id="tpl-dropdown"></div>
+                </div>
+
+                <!-- Динамическая форма генерируется в JS -->
+                <div id="dynamic-form"></div>
+
+                <button class="btn build-btn" id="build-btn" type="button">Собрать и скопировать BB-код</button>
+
+                <div class="preview-wrap" id="preview-wrap" hidden>
+                    <div class="preview-head" id="preview-head">
+                        <span>Предпросмотр BB-кода (можно поправить вручную)</span>
+                        <span id="preview-toggle">▼</span>
+                    </div>
+                    <textarea class="preview-textarea" id="preview-text" spellcheck="false"></textarea>
+                </div>
+            </div>
+
+            <!-- Вкладка 2: Редактор шаблонов -->
+            <div class="tab-panel" id="tab-editor" hidden>
+                <div class="tpl-list" id="tpl-list"></div>
+                <div class="tpl-exchange-row">
+                    <button class="btn secondary compact" id="new-tpl-btn" type="button">+ Новый шаблон</button>
+                    <button class="btn secondary compact" id="export-tpl-btn" type="button" title="Скачать все шаблоны в JSON-файле">Экспорт JSON</button>
+                    <button class="btn secondary compact" id="import-tpl-btn" type="button" title="Загрузить шаблоны из JSON-файла">Импорт JSON</button>
+                    <input type="file" id="import-tpl-input" accept=".json,application/json" hidden>
+                </div>
+
+                <div class="editor-fields">
+                    <input class="input" id="tpl-title-input" type="text" placeholder="Название шаблона">
+                    <textarea class="input editor-body" id="tpl-body-input" rows="8" spellcheck="false"
+                        placeholder="Тело BB-кода шаблона, например: 1. Ваш ник: {my_nick}&#10;{img:Доказательства}"></textarea>
+                </div>
+
+                <div class="cheatsheet-label">Доступные теги (кликните, чтобы вставить):</div>
+                <div class="cheatsheet" id="cheatsheet"></div>
+
+                <button class="btn" id="save-tpl-btn" type="button">Сохранить шаблон</button>
+            </div>
+        </section>
+        </div><!-- /.work-content -->
+    </main>
+
+    <!-- Правая колонка: лента скриншотов -->
+    <aside class="feed" id="feed">
+        <div class="feed-header">
+            <h2 id="feed-title">Скриншоты (0)</h2>
+            <div class="feed-actions">
+                <button class="btn compact" id="upload-all-btn" type="button">Загрузить все</button>
+                <button class="icon-btn" id="refresh-btn" type="button" title="Обновить список">↻</button>
+            </div>
+        </div>
+        <div id="feed-list"></div>
+    </aside>
+
+    <!-- Модальное окно просмотра -->
+    <div class="modal-overlay" id="viewer-modal" hidden>
+        <img id="viewer-image" src="" alt="Просмотр скриншота">
+    </div>
+
+    <!-- Toast-уведомления -->
+    <div class="toast" id="toast" hidden></div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

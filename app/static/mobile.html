@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Matreshka Helper — Загрузка</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="mobile">
+
+    <div class="mobile-title">MATRESHKA HELPER</div>
+    <div class="mobile-subtitle">Скриншоты улетят на ПК в текущую сессию</div>
+
+    <button class="upload-btn" id="pick-btn" type="button">Выбрать скриншоты</button>
+    <input type="file" id="file-input" multiple accept="image/*" hidden>
+
+    <!-- Подсказка про ярлык на экран «Домой» (Milestone 4.1) -->
+    <div class="home-hint">
+        <span>Добавьте страницу на экран «Домой», чтобы открывать без QR-кода</span>
+        <button class="hint-q-btn" id="hint-btn" type="button" title="Как добавить на главный экран">?</button>
+    </div>
+
+    <!-- Модальное окно с инструкцией -->
+    <div class="hint-modal-overlay" id="hint-modal" hidden>
+        <div class="hint-modal">
+            <h3>Ярлык на экран «Домой»</h3>
+            <ol>
+                <li><b>Android (Chrome):</b> Нажмите три точки ⋮ в правом верхнем углу → «Добавить на гл. экран».</li>
+                <li><b>iPhone (Safari):</b> Нажмите кнопку «Поделиться» (квадрат со стрелкой вверх) внизу → «На экран «Домой»».</li>
+            </ol>
+            <button class="hint-close-btn" id="hint-close-btn" type="button">Понятно</button>
+        </div>
+    </div>
+
+    <div class="upload-status" id="upload-status"></div>
+    <div class="upload-list" id="upload-list"></div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // Пинг сервера: сообщает ПК, что телефон онлайн (для авто-шторки).
+            function pingServer() {
+                fetch('/api/mobile/ping', { method: 'POST' }).catch(() => { /* сервер недоступен — молчим */ });
+            }
+            document.addEventListener('DOMContentLoaded', pingServer);
+            setInterval(pingServer, 10000);
+
+            const pickBtn = document.getElementById('pick-btn');
+            const fileInput = document.getElementById('file-input');
+            const statusEl = document.getElementById('upload-status');
+            const listEl = document.getElementById('upload-list');
+            const hintBtn = document.getElementById('hint-btn');
+            const hintModal = document.getElementById('hint-modal');
+            const hintCloseBtn = document.getElementById('hint-close-btn');
+
+            pickBtn.addEventListener('click', () => fileInput.click());
+
+            // Модальное окно с инструкцией «Добавить на экран Домой».
+            hintBtn.addEventListener('click', () => { hintModal.hidden = false; });
+            hintCloseBtn.addEventListener('click', () => { hintModal.hidden = true; });
+            hintModal.addEventListener('click', (e) => {
+                if (e.target === hintModal) hintModal.hidden = true;
+            });
+
+            fileInput.addEventListener('change', async () => {
+                const files = Array.from(fileInput.files || []);
+                if (files.length === 0) return;
+
+                pickBtn.disabled = true;
+                statusEl.textContent = 'Отправка ' + files.length + ' файл(ов)…';
+
+                const formData = new FormData();
+                for (const f of files) {
+                    formData.append('files', f, f.name);
+                }
+
+                try {
+                    const response = await fetch('/api/upload', { method: 'POST', body: formData });
+                    const data = await response.json();
+                    if (!response.ok) {
+                        throw new Error(data.detail || 'Ошибка сервера');
+                    }
+
+                    statusEl.textContent = 'Готово: отправлено ' + (data.saved ? data.saved.length : 0)
+                        + ', ошибок: ' + ((data.errors || []).length);
+
+                    for (const item of (data.saved || [])) {
+                        appendItem(item.filename, true);
+                    }
+                    for (const err of (data.errors || [])) {
+                        appendItem(err.filename, false, err.error);
+                    }
+                } catch (err) {
+                    statusEl.textContent = 'Ошибка отправки: ' + err.message;
+                } finally {
+                    pickBtn.disabled = false;
+                    fileInput.value = '';
+                }
+            });
+
+            function appendItem(name, ok, errorText) {
+                const row = document.createElement('div');
+                row.className = 'upload-item';
+
+                const nameEl = document.createElement('span');
+                nameEl.className = 'name';
+                nameEl.textContent = name;
+                row.appendChild(nameEl);
+
+                const stateEl = document.createElement('span');
+                if (ok) {
+                    stateEl.className = 'ok';
+                    stateEl.textContent = '\u2713 отправлен';
+                } else {
+                    stateEl.className = 'fail';
+                    stateEl.textContent = errorText || '\u2715 ошибка';
+                }
+                row.appendChild(stateEl);
+
+                listEl.appendChild(row);
+            }
+        })();
+    </script>
+</body>
+</html>
