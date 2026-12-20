@@ -52,7 +52,12 @@
                     <div class="settings-grid">
                         <div class="settings-field">
                             <label for="ttl-input">Автоудаление скринов (часов)</label>
-                            <input class="input" id="ttl-input" type="number" min="1" max="8760" step="1" value="24">
+                            <!-- v1.1.1: кастомный тёмный степпер вместо системного спиннера -->
+                            <div class="num-stepper" id="ttl-stepper">
+                                <button class="stepper-btn" id="ttl-dec-btn" type="button" title="Уменьшить на 1 час">−</button>
+                                <input class="stepper-input" id="ttl-input" type="number" min="1" max="720" step="1" value="24">
+                                <button class="stepper-btn" id="ttl-inc-btn" type="button" title="Увеличить на 1 час">+</button>
+                            </div>
                         </div>
                         <div class="settings-field">
                             <label>Активный хостинг</label>

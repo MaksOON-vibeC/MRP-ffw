@@ -473,6 +473,15 @@
     const TEXT_TAG_RE = /\{text:([^}]+)\}/g;
     const IMG_TAG_RE = /\{img:([^}]+)\}/g;
 
+    // v1.1.1: слова-маркеры длинного текста в названии тега {text:...}.
+    const LONG_TEXT_WORDS = ['суть', 'описание', 'текст', 'комментарий',
+        'подробн', 'содержание', 'биографи', 'улучшени'];
+
+    function isLongTextField(label) {
+        const lower = String(label).toLowerCase();
+        return LONG_TEXT_WORDS.some(w => lower.includes(w));
+    }
+
     function extractTags(body, re) {
         const labels = [];
         const rx = new RegExp(re.source, 'g');
@@ -531,6 +540,10 @@
         }
 
         // Текстовые поля для всех {text:...}
+        // v1.1.1: тип поля определяется по названию тега (регистронезависимо):
+        // длинный текст — auto-grow textarea (старт 40px, рост до 360px),
+        // всё остальное — компактный однострочный input в стиле карточки
+        // «Автоподстановка в шаблоны».
         for (const label of extractTags(activeTemplate.body, TEXT_TAG_RE)) {
             const field = document.createElement('div');
             field.className = 'dyn-field';
@@ -538,14 +551,28 @@
             const lab = document.createElement('label');
             lab.textContent = label;
 
-            const ta = document.createElement('textarea');
-            ta.className = 'input dyn-text';
-            ta.rows = 2;
-            ta.placeholder = label;
-            ta.addEventListener('input', () => { textValues[label] = ta.value; });
+            let control;
+            if (isLongTextField(label)) {
+                control = document.createElement('textarea');
+                control.className = 'input dyn-text-auto';
+                control.rows = 1;
+                control.placeholder = label;
+                control.addEventListener('input', () => {
+                    textValues[label] = control.value;
+                    // Auto-grow: сброс до стартовой высоты и подстройка под содержимое.
+                    control.style.height = '40px';
+                    control.style.height = Math.min(control.scrollHeight, 360) + 'px';
+                });
+            } else {
+                control = document.createElement('input');
+                control.type = 'text';
+                control.className = 'input dyn-input';
+                control.placeholder = label;
+                control.addEventListener('input', () => { textValues[label] = control.value; });
+            }
 
             field.appendChild(lab);
-            field.appendChild(ta);
+            field.appendChild(control);
             els.dynamicForm.appendChild(field);
         }
 
@@ -1488,6 +1515,20 @@
     els.apiKeyInput.addEventListener('input', () => {
         apiKeysState[currentKeyProvider] = els.apiKeyInput.value;
     });
+
+    // v1.1.1: кастомный тёмный степпер «Автоудаление скринов (часов)» —
+    // шаг 1 час, зажим в пределах 1..720.
+    const TTL_MIN = 1;
+    const TTL_MAX = 720;
+
+    function stepTtl(delta) {
+        const current = parseInt(els.ttlInput.value, 10);
+        const base = Number.isFinite(current) ? current : TTL_MIN;
+        els.ttlInput.value = String(Math.min(TTL_MAX, Math.max(TTL_MIN, base + delta)));
+    }
+
+    document.getElementById('ttl-dec-btn').addEventListener('click', () => stepTtl(-1));
+    document.getElementById('ttl-inc-btn').addEventListener('click', () => stepTtl(1));
     els.newSessionBtn.addEventListener('click', createNewSession);
     els.refreshBtn.addEventListener('click', () => loadFiles(true));
     els.uploadAllBtn.addEventListener('click', uploadAllToHosting);

@@ -117,6 +117,19 @@ html, body {
     border-color: var(--accent);
 }
 
+/* v1.1.1: стандартные браузерные спиннеры у числовых полей полностью скрыты —
+   вместо них у поля TTL рисуется кастомный тёмный степпер (.num-stepper). */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
 /* ============================================================
    ПК-макет: две колонки, 100vh, без прокрутки body
    ============================================================ */
@@ -432,6 +445,55 @@ select.input {
     font-weight: 600;
 }
 
+/* v1.1.1: кастомный тёмный степпер «Автоудаление скринов (часов)» —
+   единый контрол высотой 40px: кнопка − слева, число по центру,
+   кнопка + справа; при фокусе внутри бордер краснеет. */
+.num-stepper {
+    display: flex;
+    align-items: stretch;
+    height: 40px;
+    background: #121215;
+    border: 1px solid #27272E;
+    border-radius: 8px;
+    overflow: hidden;
+    transition: border-color 0.15s ease;
+}
+
+.num-stepper:focus-within {
+    border-color: #E11D48;
+}
+
+.stepper-btn {
+    width: 34px;
+    flex-shrink: 0;
+    border: none;
+    background: transparent;
+    color: #9CA3AF;
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.stepper-btn:hover {
+    background: #222228;
+    color: #FFFFFF;
+}
+
+.stepper-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    text-align: center;
+    font-family: inherit;
+    font-size: 14px;
+    color: #FFFFFF;
+    outline: none;
+    padding: 0;
+}
+
 /* Поясняющая строка под полем настроек. */
 .field-hint {
     font-size: 11px;
@@ -510,9 +572,38 @@ select.input {
     color: var(--text-secondary);
 }
 
-.dyn-text {
-    resize: vertical;
-    min-height: 44px;
+/* v1.1.1: компактные поля формы отчёта.
+   Короткие поля ({text:Ник нарушителя} и т.п.) — однострочный input высотой
+   40px в стиле полей карточки «Автоподстановка в шаблоны». */
+.dyn-input {
+    height: 40px;
+    background: #121215;
+    border: 1px solid #27272E;
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+
+.dyn-input:focus {
+    border-color: #E11D48;
+}
+
+/* v1.1.1: auto-grow textarea для длинного текста — стартует как одна строка
+   (40px) и при вводе растёт вниз до 360px, дальше внутренняя прокрутка
+   (скроллбар скрыт глобальным правилом). */
+.dyn-text-auto {
+    min-height: 40px;
+    max-height: 360px;
+    overflow-y: auto;
+    resize: none;
+    background: #121215;
+    border: 1px solid #27272E;
+    border-radius: 8px;
+    padding: 10px 12px;
+    line-height: 1.4;
+}
+
+.dyn-text-auto:focus {
+    border-color: #E11D48;
 }
 
 /* Слоты для скриншотов */

@@ -213,6 +213,10 @@ def apply_update(download_url: str) -> Dict[str, Any]:
     #     на освобождение порта и очистку старой временной папки, сам exe
     #     стартует detached (отдельная группа процессов, не умрёт вместе с нами).
     clean_env = {k: v for k, v in os.environ.items() if not k.startswith(("_MEI", "_PYI"))}
+    # v1.1.1: официальный флаг бутлоадера PyInstaller — заставляет новый
+    # процесс --onefile гарантированно распаковаться в свежую временную папку,
+    # а не пытаться переиспользовать _MEIPASS2 умирающего родителя.
+    clean_env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
 
     def restart() -> None:
         time.sleep(1.0)
