@@ -11,6 +11,9 @@
         mobileUrl: document.getElementById('mobile-url'),
         newSessionBtn: document.getElementById('new-session-btn'),
         ttlInput: document.getElementById('ttl-input'),
+        ttlDecBtn: document.getElementById('ttl-dec-btn'),
+        ttlIncBtn: document.getElementById('ttl-inc-btn'),
+        autoDeleteDisabled: document.getElementById('auto-delete-disabled'),
         apiKeyLabel: document.getElementById('api-key-label'),
         apiKeyInput: document.getElementById('api-key-input'),
         apiKeyHint: document.getElementById('api-key-hint'),
@@ -43,11 +46,14 @@
         previewWrap: document.getElementById('preview-wrap'),
         previewHead: document.getElementById('preview-head'),
         previewToggle: document.getElementById('preview-toggle'),
-        previewText: document.getElementById('preview-text'),
+        bbcodeOutput: document.getElementById('bbcode-output'),
+        reportVisualPreview: document.getElementById('report-visual-preview'),
         tplList: document.getElementById('tpl-list'),
         newTplBtn: document.getElementById('new-tpl-btn'),
         tplTitleInput: document.getElementById('tpl-title-input'),
-        tplBodyInput: document.getElementById('tpl-body-input'),
+        tplContent: document.getElementById('tpl-content'),
+        tplVisualPreview: document.getElementById('tpl-visual-preview'),
+        templateSearch: document.getElementById('template-search'),
         cheatsheet: document.getElementById('cheatsheet'),
         saveTplBtn: document.getElementById('save-tpl-btn'),
         // Milestone 4.2: обмен шаблонами в JSON
@@ -270,6 +276,9 @@
 
             const s = info.settings || {};
             if (typeof s.cleanup_ttl_hours === 'number') els.ttlInput.value = s.cleanup_ttl_hours;
+            // v1.2.0: чекбокс «Не удалять» и блокировка степпера часов.
+            els.autoDeleteDisabled.checked = Boolean(s.auto_delete_disabled);
+            updateTtlLockState();
             // v1.0.4: активный провайдер подставляется всегда (дефолт — freeimage),
             // а не только при непустом значении в настройках.
             uploaderDD.setValue(s.active_uploader || 'freeimage');
@@ -282,6 +291,20 @@
         } catch (err) {
             els.mobileUrl.textContent = 'Не удалось получить адрес: ' + err.message;
         }
+    }
+
+    // v1.2.0: при включённом «Не удалять» степпер часов визуально гаснет
+    // (opacity 0.45 + pointer-events none) и становится недоступным.
+    function updateTtlLockState() {
+        const locked = els.autoDeleteDisabled.checked;
+        const stepper = document.getElementById('ttl-stepper');
+        if (stepper) {
+            stepper.style.opacity = locked ? '0.45' : '';
+            stepper.style.pointerEvents = locked ? 'none' : '';
+        }
+        els.ttlInput.disabled = locked;
+        els.ttlDecBtn.disabled = locked;
+        els.ttlIncBtn.disabled = locked;
     }
 
     async function saveSettings() {
@@ -297,6 +320,7 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     cleanup_ttl_hours: hours,
+                    auto_delete_disabled: els.autoDeleteDisabled.checked,
                     active_uploader: uploaderDD.getValue(),
                     api_keys: {
                         freeimage: (apiKeysState.freeimage || '').trim(),
@@ -562,13 +586,17 @@
                     // Auto-grow: сброс до стартовой высоты и подстройка под содержимое.
                     control.style.height = '40px';
                     control.style.height = Math.min(control.scrollHeight, 360) + 'px';
+                    refreshReportPreview();
                 });
             } else {
                 control = document.createElement('input');
                 control.type = 'text';
                 control.className = 'input dyn-input';
                 control.placeholder = label;
-                control.addEventListener('input', () => { textValues[label] = control.value; });
+                control.addEventListener('input', () => {
+                    textValues[label] = control.value;
+                    refreshReportPreview();
+                });
             }
 
             field.appendChild(lab);
@@ -708,6 +736,8 @@
             chip.appendChild(delBtn);
             chipsEl.appendChild(chip);
         });
+        // v1.2.0: состав слотов изменился — обновляем визуальный предпросмотр.
+        refreshReportPreview();
     }
 
     function renderAllChips() {
@@ -817,13 +847,179 @@
             els.previewWrap.hidden = false;
             els.previewWrap.classList.remove('collapsed');
             els.previewToggle.textContent = '\u25BC';
-            els.previewText.value = body;
+            els.bbcodeOutput.value = body;
+            // v1.2.0: если активен визуальный режим — сразу рендерим результат.
+            refreshReportPreview();
         } catch (err) {
             showToast('Ошибка сборки BB-кода: ' + err.message, 'error');
         } finally {
             els.buildBtn.disabled = false;
             els.buildBtn.textContent = originalText;
         }
+    }
+
+    /* ---------- Визуальный предпросмотр BB-кода (v1.2.0) ---------- */
+
+    function escapeHtml(text) {
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    // Безопасными считаются только http(s)-ссылки и локальные /uploads/.
+    function isSafePreviewUrl(rawUrl) {
+        return /^(https?:\/\/|\/uploads\/)/i.test(String(rawUrl).trim());
+    }
+
+    // Рендерит BB-код в HTML: сначала экранирует всё, затем циклом (до 10
+    // проходов, пока есть изменения) разбирает теги форматирования. Плашки
+    // .bb-placeholder, вставленные вызывающим кодом, защищены от экранирования.
+    function renderBBCodePreview(rawText) {
+        let html = String(rawText || '');
+
+        const placeholders = [];
+        html = html.replace(/<(?:span|div) class="bb-placeholder"[^>]*>[\s\S]*?<\/(?:span|div)>/g, (match) => {
+            placeholders.push(match);
+            return '\u0000' + (placeholders.length - 1) + '\u0000';
+        });
+
+        html = escapeHtml(html).replace(/\n/g, '<br>');
+
+        for (let pass = 0; pass < 10; pass++) {
+            const before = html;
+            html = html
+                .replace(/\[b\]([\s\S]*?)\[\/b\]/gi, '<strong>$1</strong>')
+                .replace(/\[i\]([\s\S]*?)\[\/i\]/gi, '<em>$1</em>')
+                .replace(/\[u\]([\s\S]*?)\[\/u\]/gi, '<span style="text-decoration: underline;">$1</span>')
+                .replace(/\[s\]([\s\S]*?)\[\/s\]/gi, '<del>$1</del>')
+                .replace(/\[color=([^\]]+)\]([\s\S]*?)\[\/color\]/gi, (match, color, inner) => {
+                    const value = String(color).trim();
+                    if (!/^[a-zA-Z0-9#(),\s]+$/.test(value)) return '<span class="bb-placeholder">[Цвет]</span>';
+                    return '<span style="color: ' + value + ';">' + inner + '</span>';
+                })
+                .replace(/\[size=([^\]]+)\]([\s\S]*?)\[\/size\]/gi, (match, size, inner) => {
+                    const value = String(size).trim();
+                    if (!/^\d{1,3}$/.test(value)) return '<span class="bb-placeholder">[Размер]</span>';
+                    return '<span style="font-size: ' + value + 'px;">' + inner + '</span>';
+                })
+                .replace(/\[font=([^\]]+)\]([\s\S]*?)\[\/font\]/gi, (match, font, inner) => {
+                    const value = String(font).trim();
+                    if (!/^[\w\s\-,"']+$/.test(value)) return '<span class="bb-placeholder">[Шрифт]</span>';
+                    return '<span style="font-family: ' + value + ';">' + inner + '</span>';
+                })
+                .replace(/\[(center|left|right)\]([\s\S]*?)\[\/\1\]/gi, (match, align, inner) => {
+                    return '<div style="text-align: ' + align.toLowerCase() + ';">' + inner + '</div>';
+                })
+                .replace(/\[url=([^\]\s]+)\]([\s\S]*?)\[\/url\]/gi, (match, url, inner) => {
+                    if (!isSafePreviewUrl(url)) return '<span class="bb-placeholder">[Ссылка]</span>';
+                    return '<a href="' + String(url).trim() + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>';
+                })
+                .replace(/\[url\]([\s\S]*?)\[\/url\]/gi, (match, inner) => {
+                    if (!isSafePreviewUrl(inner)) return '<span class="bb-placeholder">[Ссылка]</span>';
+                    const url = String(inner).trim();
+                    return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
+                })
+                .replace(/\[img\]([\s\S]*?)\[\/img\]/gi, (match, url) => {
+                    const value = String(url).trim();
+                    if (!isSafePreviewUrl(value)) return '<div class="bb-placeholder">Изображение недоступно</div>';
+                    return '<img src="' + value + '" alt="" loading="lazy"'
+                        + ' style="max-width: 100%; border-radius: 6px; margin: 6px 0;">';
+                })
+                .replace(/\[quote=([^\]]+)\]([\s\S]*?)\[\/quote\]/gi, (match, author, inner) => {
+                    return '<div class="bb-quote"><span class="bb-quote-author">' + String(author).trim() + '</span>' + inner + '</div>';
+                })
+                .replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, '<div class="bb-quote">$1</div>')
+                .replace(/\[spoiler=([^\]]+)\]([\s\S]*?)\[\/spoiler\]/gi, (match, title, inner) => {
+                    return '<details class="bb-spoiler"><summary>' + String(title).trim() + '</summary>' + inner + '</details>';
+                })
+                .replace(/\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi,
+                    '<details class="bb-spoiler"><summary>Спойлер</summary>$1</details>')
+                .replace(/\[list\]([\s\S]*?)\[\/list\]/gi, (match, inner) => {
+                    return '<ul>' + inner.replace(/\[\*\]/gi, '<li>$1</li>') + '</ul>';
+                })
+                .replace(/\[\*\]([^\n]*)/gi, '<li>$1</li>');
+            if (html === before) break;
+        }
+
+        return html.replace(/\u0000(\d+)\u0000/g, (match, index) => placeholders[Number(index)] || '');
+    }
+
+    /* ---------- Режимы просмотра результата отчёта (v1.2.0) ---------- */
+
+    let reportPreviewMode = 'code';
+
+    // Обновляет визуальный предпросмотр, если активен режим «Предпросмотр».
+    function refreshReportPreview() {
+        if (reportPreviewMode !== 'visual') return;
+        els.reportVisualPreview.innerHTML = renderBBCodePreview(els.bbcodeOutput.value);
+    }
+
+    function setReportPreviewMode(mode) {
+        reportPreviewMode = mode === 'visual' ? 'visual' : 'code';
+        document.querySelectorAll('.preview-mode-btn').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.mode === reportPreviewMode);
+        });
+        const showCode = reportPreviewMode === 'code';
+        els.bbcodeOutput.style.display = showCode ? '' : 'none';
+        els.reportVisualPreview.style.display = showCode ? 'none' : '';
+        if (!showCode) refreshReportPreview();
+    }
+
+    /* ---------- Визуальный предпросмотр шаблона (v1.2.0) ---------- */
+
+    // Готовит текст #tpl-content к рендеру: подставляет данные профиля
+    // (пустые — плейсхолдерами), незаполненные поля и слоты скриншотов
+    // превращает в плашки .bb-placeholder.
+    function buildTemplatePreviewText() {
+        let text = els.tplContent.value;
+        const nick = els.profNick.value.trim();
+        const server = els.profServer.value.trim();
+        const fraction = els.profFraction.value.trim();
+        const rank = els.profRank.value.trim();
+        const vk = els.profVk.value.trim();
+        const fractionRank = [fraction, rank].filter(Boolean).join(' | ');
+
+        text = text.split('{my_nick}').join(nick || '[Ник]');
+        text = text.split('{server}').join(server || '[Сервер]');
+        text = text.split('{fraction_rank}').join(fractionRank || '[Фракция | Ранг]');
+        text = text.split('{fraction}').join(fraction || '[Фракция]');
+        text = text.split('{rank}').join(rank || '[Ранг]');
+        text = text.split('{vk}').join(vk || '[Ссылка ВК]');
+        text = text.split('{date}').join(formatDate(new Date()));
+
+        // Пользовательские кастомные теги: значение или плейсхолдер.
+        for (const row of els.customTagsList.querySelectorAll('.custom-tag-row')) {
+            const nameInput = row.querySelector('input[placeholder="имя_тега"]');
+            const valueInput = row.querySelector('input[placeholder="Значение для автоподстановки"]');
+            if (!nameInput || !valueInput) continue;
+            const key = normalizeTagKey(nameInput.value);
+            if (!key || RESERVED_TAG_NAMES.includes(key)) continue;
+            const value = valueInput.value.trim() || '[Значение]';
+            const rawKey = nameInput.value.trim().replace(/^\{+/, '').replace(/\}+$/, '');
+            if (rawKey) text = text.split('{' + rawKey + '}').join(value);
+            text = text.split('{' + key + '}').join(value);
+        }
+
+        // Незаполненные поля и слоты скриншотов — плашки-заглушки.
+        text = text.replace(TEXT_TAG_RE, (match, label) => '<span class="bb-placeholder">[' + label + ']</span>');
+        text = text.replace(IMG_TAG_RE, (match, label) => '<div class="bb-placeholder">Скриншот: ' + label + '</div>');
+        return text;
+    }
+
+    function updateTemplatePreview() {
+        els.tplVisualPreview.innerHTML = renderBBCodePreview(buildTemplatePreviewText());
+    }
+
+    // Auto-grow #tpl-content без прыжка скролла рабочей зоны.
+    function resizeTemplateEditor() {
+        const el = els.tplContent;
+        const prevScroll = workContent ? workContent.scrollTop : 0;
+        el.style.height = '260px';
+        el.style.height = Math.max(260, el.scrollHeight) + 'px';
+        if (workContent) workContent.scrollTop = prevScroll;
     }
 
     /* ---------- Редактор шаблонов (Milestone 3) ---------- */
@@ -843,7 +1039,22 @@
             return;
         }
 
-        for (const tpl of templates) {
+        // v1.2.0: фильтр по названию без учёта регистра; применяется и при
+        // вводе, и при каждой перерисовке (сохранение/удаление шаблона).
+        const query = (els.templateSearch.value || '').trim().toLowerCase();
+        const visible = query
+            ? templates.filter(t => String(t.title || '').toLowerCase().includes(query))
+            : templates;
+
+        if (visible.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'chips-empty';
+            empty.textContent = 'Ничего не найдено по запросу «' + query + '».';
+            els.tplList.appendChild(empty);
+            return;
+        }
+
+        for (const tpl of visible) {
             const item = document.createElement('div');
             item.className = 'tpl-item';
 
@@ -879,20 +1090,24 @@
         if (!tpl) return;
         editingTemplateId = id;
         els.tplTitleInput.value = tpl.title;
-        els.tplBodyInput.value = tpl.body;
+        els.tplContent.value = tpl.body;
+        resizeTemplateEditor();
+        updateTemplatePreview();
         els.tplTitleInput.focus();
     }
 
     function startNewTemplate() {
         editingTemplateId = null;
         els.tplTitleInput.value = '';
-        els.tplBodyInput.value = '';
+        els.tplContent.value = '';
+        resizeTemplateEditor();
+        updateTemplatePreview();
         els.tplTitleInput.focus();
     }
 
     async function saveTemplate() {
         const title = els.tplTitleInput.value.trim();
-        const body = els.tplBodyInput.value;
+        const body = els.tplContent.value;
         if (!title) {
             showToast('Укажите название шаблона.', 'error');
             return;
@@ -936,11 +1151,14 @@
     }
 
     function insertTagAtCursor(tag) {
-        const ta = els.tplBodyInput;
+        const ta = els.tplContent;
         const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
         ta.value = ta.value.slice(0, pos) + tag + ta.value.slice(pos);
         ta.focus();
         ta.selectionStart = ta.selectionEnd = pos + tag.length;
+        // v1.2.0: высота и предпросмотр подстраиваются под вставленный тег.
+        resizeTemplateEditor();
+        updateTemplatePreview();
     }
 
     /* ---------- Экспорт/импорт шаблонов в JSON (Milestone 4.2) ---------- */
@@ -1068,7 +1286,7 @@
     // (position: fixed + getBoundingClientRect), снизу строки, а если места
     // не хватает — над строкой.
     function positionSuggest() {
-        const ta = els.tplBodyInput;
+        const ta = els.tplContent;
         const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
         const caret = getCaretOffset(ta, pos);
         const rect = ta.getBoundingClientRect();
@@ -1087,7 +1305,7 @@
     }
 
     function updateSuggest() {
-        const ta = els.tplBodyInput;
+        const ta = els.tplContent;
         const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
         // Незакрытый «{» с подстрокой без пробелов и без «}» перед кареткой.
         const m = ta.value.slice(0, pos).match(/\{([^{}\s]*)$/);
@@ -1105,7 +1323,7 @@
     }
 
     function applySuggestion(item) {
-        const ta = els.tplBodyInput;
+        const ta = els.tplContent;
         const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
         const before = ta.value.slice(0, pos);
         const m = before.match(/\{([^{}\s]*)$/);
@@ -1128,11 +1346,18 @@
         closeSuggest();
         ta.focus();
         ta.selectionStart = ta.selectionEnd = cursor;
+        // v1.2.0: автодополнение тоже меняет содержимое — обновляем всё.
+        resizeTemplateEditor();
+        updateTemplatePreview();
     }
 
-    els.tplBodyInput.addEventListener('input', updateSuggest);
+    els.tplContent.addEventListener('input', () => {
+        updateSuggest();
+        resizeTemplateEditor();
+        updateTemplatePreview();
+    });
 
-    els.tplBodyInput.addEventListener('keydown', (e) => {
+    els.tplContent.addEventListener('keydown', (e) => {
         if (!suggestOpen) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             // Перехватываем, чтобы курсор не прыгал по строкам textarea.
@@ -1156,7 +1381,7 @@
     // При прокрутке рабочей зоны или самой textarea подсказки скрываем —
     // позиция каретки устаревает (v1.1.3).
     if (workContent) workContent.addEventListener('scroll', () => { if (suggestOpen) closeSuggest(); });
-    els.tplBodyInput.addEventListener('scroll', () => { if (suggestOpen) closeSuggest(); });
+    els.tplContent.addEventListener('scroll', () => { if (suggestOpen) closeSuggest(); });
 
     /* ---------- Отключение контекстного меню ПКМ (v1.1.0) ---------- */
 
@@ -1537,6 +1762,17 @@
     els.apiKeyInput.addEventListener('input', () => {
         apiKeysState[currentKeyProvider] = els.apiKeyInput.value;
     });
+
+    // v1.2.0: чекбокс «Не удалять» мгновенно блокирует/разблокирует степпер.
+    els.autoDeleteDisabled.addEventListener('change', updateTtlLockState);
+
+    // v1.2.0: переключение режима просмотра результата (BB-код / Предпросмотр).
+    document.querySelectorAll('.preview-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setReportPreviewMode(btn.dataset.mode));
+    });
+
+    // v1.2.0: живой поиск по названию шаблона.
+    els.templateSearch.addEventListener('input', renderEditorList);
 
     // v1.1.1: кастомный тёмный степпер «Автоудаление скринов (часов)» —
     // шаг 1 час, зажим в пределах 1..720.

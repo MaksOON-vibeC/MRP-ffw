@@ -139,7 +139,11 @@ def main() -> None:
             time.sleep(0.3)
         print(f"[run_desktop] Сервер не поднялся на порту {port} за 15 секунд — браузер не открыт.")
 
-    threading.Thread(target=open_when_ready, daemon=True).start()
+    # v1.2.0: флаг --no-browser запрещает автостарт браузера. Его передаёт
+    # updater.py при перезапуске нового .exe после автообновления, чтобы
+    # обновление не открывало лишнюю вкладку у пользователя.
+    if "--no-browser" not in sys.argv:
+        threading.Thread(target=open_when_ready, daemon=True).start()
 
     # Иконка в системном трее (Windows). Меню: открыть браузер / выход.
     try:

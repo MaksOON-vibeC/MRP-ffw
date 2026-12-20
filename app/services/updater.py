@@ -223,8 +223,10 @@ def apply_update(download_url: str) -> Dict[str, Any]:
         # процесс освобождает порт и временную папку перед стартом нового.
         time.sleep(1.5)
         try:
+            # v1.2.0: --no-browser — новый .exe не должен открывать браузер
+            # при перезапуске после автообновления (run_desktop.py его учитывает).
             subprocess.Popen(
-                [str(current_exe)],
+                [str(current_exe), "--no-browser"],
                 cwd=str(current_exe.parent),
                 env=clean_env,
                 creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,

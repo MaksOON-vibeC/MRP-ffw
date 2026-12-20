@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from app.config import load_settings, save_settings
 from app.paths import DATA_DIR, STATIC_DIR, UPLOADS_DIR
@@ -227,23 +228,30 @@ async def api_info() -> JSONResponse:
         raise HTTPException(status_code=500, detail=f"Ошибка сбора информации: {exc}")
 
 
+class SettingsUpdate(BaseModel):
+    """Тело запроса POST /api/settings (v1.2.0: Pydantic-модель вместо словаря).
+
+    auto_delete_disabled — полностью отключает фоновую автоочистку uploads/
+    (см. app/services/cleaner.py); по умолчанию False.
+    """
+
+    cleanup_ttl_hours: float
+    host_ip: Optional[str] = None
+    active_uploader: str = ""
+    api_keys: Optional[Dict[str, str]] = None
+    auto_delete_disabled: bool = False
+
+
 @app.post("/api/settings")
-async def api_update_settings(payload: Dict[str, Any]) -> JSONResponse:
-    """Обновляет настройки: TTL, host_ip, активный провайдер и API ключи."""
-    if "cleanup_ttl_hours" not in payload:
-        raise HTTPException(status_code=400, detail="Поле cleanup_ttl_hours обязательно")
-    try:
-        hours = float(payload["cleanup_ttl_hours"])
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="cleanup_ttl_hours должен быть числом")
+async def api_update_settings(payload: SettingsUpdate) -> JSONResponse:
+    """Обновляет настройки: TTL, host_ip, активный провайдер, API ключи и автоудаление."""
+    hours = payload.cleanup_ttl_hours
     if not (1 <= hours <= 8760):
         raise HTTPException(status_code=400, detail="TTL должен быть в диапазоне от 1 до 8760 часов")
 
     # IP определяется автоматически; host_ip обновляется только если
     # поле явно передано (иначе сохранённое значение не затирается).
-    host_ip: Optional[str] = None
-    if "host_ip" in payload:
-        host_ip = str(payload.get("host_ip") or "").strip()
+    host_ip: Optional[str] = payload.host_ip.strip() if payload.host_ip is not None else None
     if host_ip:
         # Простая проверка формата IPv4.
         parts = host_ip.split(".")
@@ -254,7 +262,7 @@ async def api_update_settings(payload: Dict[str, Any]) -> JSONResponse:
         if not valid:
             raise HTTPException(status_code=400, detail="host_ip должен быть корректным IPv4-адресом")
 
-    active_uploader = str(payload.get("active_uploader", "") or "").strip()
+    active_uploader = (payload.active_uploader or "").strip()
     if active_uploader and active_uploader not in UPLOADERS:
         raise HTTPException(
             status_code=400,
@@ -269,13 +277,15 @@ async def api_update_settings(payload: Dict[str, Any]) -> JSONResponse:
         settings["active_uploader"] = active_uploader
 
     # Мягкое слияние API ключей: пользовательские значения не затираются целиком.
-    api_keys_payload = payload.get("api_keys")
-    if isinstance(api_keys_payload, dict):
+    if payload.api_keys is not None:
         merged_keys = dict(settings.get("api_keys") or {})
-        for key, value in api_keys_payload.items():
+        for key, value in payload.api_keys.items():
             if isinstance(key, str) and isinstance(value, str):
                 merged_keys[key] = value.strip()
         settings["api_keys"] = merged_keys
+
+    # v1.2.0: флаг «Не удалять» — отключает фоновую автоочистку uploads/.
+    settings["auto_delete_disabled"] = bool(payload.auto_delete_disabled)
 
     try:
         save_settings(settings)

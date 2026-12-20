@@ -60,6 +60,9 @@ def _remove_item(path: Path) -> None:
 def run_cleanup_once() -> int:
     """Один проход очистки. Возвращает количество удалённых объектов."""
     settings = load_settings()
+    # v1.2.0: чекбокс «Не удалять» в настройках — автоочистка полностью выключена.
+    if settings.get("auto_delete_disabled") is True:
+        return 0
     try:
         ttl_hours = float(settings.get("cleanup_ttl_hours", 24))
     except (TypeError, ValueError):

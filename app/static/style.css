@@ -165,8 +165,13 @@ body.desktop {
     min-height: 0;
 }
 
-/* Шапка левой колонки: во всю ширину, отдельный фон. */
+/* Шапка левой колонки: во всю ширину, отдельный фон.
+   v1.2.0: position: relative + z-index 70 — шапка всегда выше заезжающей
+   под неё свёрнутой шторкой (z-index 65), поэтому пилюля «приклеивается»
+   к её нижней грани и не перекрывает контент. */
 .desktop-header {
+    position: relative;
+    z-index: 70;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -241,38 +246,33 @@ body.desktop {
     margin: 0;
 }
 
+/* v1.2.0: шторка заезжает под шапку без исчезновения — прозрачность убрана
+   полностью, сворачивание анимируется через max-height (600px → 0) и лёгкий
+   сдвиг вверх translateY(-20px). В свёрнутом/анимируемом состоянии overflow
+   скрыт, в раскрытом — открыт, чтобы дропдаун «Активный хостинг» не обрезался. */
 .top-drawer-body {
     position: relative;
     width: 100%;
-    max-height: 720px;
+    max-height: 600px;
     overflow: hidden;
+    opacity: 1 !important;
+    transform: translateY(0);
     transition:
-        max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-        opacity 0.25s ease,
-        padding 0.35s ease;
+        max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .top-drawer-wrapper.collapsed .top-drawer-body {
     max-height: 0;
-    opacity: 0;
+    transform: translateY(-20px);
     padding-top: 0;
     padding-bottom: 0;
     border-bottom-width: 0;
+    overflow: hidden;
 }
 
-/* v1.0.4: в раскрытом состоянии открываем overflow, иначе выпадающий список
-   «Активный хостинг» (.dd-menu) обрезается нижней границей карточки настроек.
-   Переключение на visible идёт с задержкой 0.4s — после завершения анимации
-   раскрытия, чтобы содержимое не вылезало наружу, пока max-height ещё растёт;
-   при сворачивании класс .collapsed мгновенно возвращает overflow: hidden
-   (базовое правило без transition для overflow). */
 .top-drawer-wrapper:not(.collapsed) .top-drawer-body {
     overflow: visible;
-    transition:
-        max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-        opacity 0.25s ease,
-        padding 0.35s ease,
-        overflow 0s linear 0.4s;
 }
 
 .drawer-settings {
@@ -317,14 +317,21 @@ body.desktop {
    поток прокрутки вместе со своей пилюлей. Класс .drawer-collapsed на
    .work-content (ставит JS) увеличивает верхний отступ до 32px, чтобы
    закреплённая пилюля не перекрывала аккордеон «Автоподстановка». */
+/* v1.2.0: в свёрнутом состоянии wrapper прижат к шапке (margin-top: -24px
+   съедает отступ .work-content), а пилюля становится «хвостиком» карточки:
+   скруглены только нижние углы, верхней границы нет, фон совпадает с телом. */
 .top-drawer-wrapper.collapsed {
     position: sticky;
-    top: 8px;
-    z-index: 60;
+    top: 0;
+    z-index: 65;
+    margin-top: -24px;
 }
 
 .top-drawer-wrapper.collapsed .top-drawer-tab {
     margin-top: 0;
+    border-radius: 0 0 12px 12px;
+    border-top: none;
+    background: #18181C;
 }
 
 .work-content.drawer-collapsed {
@@ -492,6 +499,70 @@ select.input {
     color: #FFFFFF;
     outline: none;
     padding: 0;
+}
+
+/* v1.2.0: ряд «степпер TTL + чекбокс Не удалять» на одной линии. */
+.ttl-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ttl-row .num-stepper {
+    flex: 1;
+    min-width: 0;
+}
+
+/* ---------- Кастомный чекбокс «Не удалять» (v1.2.0) ---------- */
+
+.custom-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.custom-checkbox:hover .checkbox-box {
+    border-color: #3A3A44;
+}
+
+/* Нативный чекбокс скрыт — рисуем свой тёмный бокс. */
+.custom-checkbox input {
+    display: none;
+}
+
+.checkbox-box {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    position: relative;
+    background: #121215;
+    border: 1px solid #27272E;
+    border-radius: 5px;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.custom-checkbox input:checked + .checkbox-box {
+    background: #E11D48;
+    border-color: #E11D48;
+}
+
+/* Белая галочка внутри активного бокса. */
+.custom-checkbox input:checked + .checkbox-box::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 2px;
+    width: 5px;
+    height: 9px;
+    border: solid #FFFFFF;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
 }
 
 /* Поясняющая строка под полем настроек. */
@@ -741,12 +812,49 @@ select.input {
     font-size: 13px;
     line-height: 1.5;
     padding: 12px;
-    resize: vertical;
+    resize: none;
     outline: none;
 }
 
 .preview-wrap.collapsed .preview-textarea {
     display: none;
+}
+
+/* v1.2.0: переключатель режима просмотра результата (BB-код / Предпросмотр). */
+.preview-mode-row {
+    display: flex;
+    gap: 6px;
+    padding: 8px 12px;
+    border-top: var(--border);
+}
+
+.preview-mode-btn {
+    padding: 5px 12px;
+    border: 1px solid #27272E;
+    border-radius: 6px;
+    background: #121215;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.preview-mode-btn:hover {
+    color: var(--text-main);
+    border-color: #3A3A44;
+}
+
+.preview-mode-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+}
+
+/* Визуальный предпросмотр результата внутри .preview-wrap. */
+#report-visual-preview {
+    margin: 0 12px 12px;
 }
 
 /* Кнопка «+ В слот» в ленте скриншотов */
@@ -773,19 +881,31 @@ select.input {
 
 /* Редактор шаблонов */
 
+/* v1.2.0: список шаблонов ограничен по высоте — при большом числе
+   пресетов прокручивается внутри себя, не раздувая вкладку редактора. */
 .tpl-list {
     display: flex;
     flex-direction: column;
     gap: 6px;
     margin-bottom: 12px;
+    max-height: 210px;
+    overflow-y: auto;
 }
 
-/* Ряд действий редактора: новый шаблон + обмен JSON (Milestone 4.2) */
+/* Ряд действий редактора: новый шаблон + обмен JSON (Milestone 4.2).
+   v1.2.0: панель с поиском поднята над списком шаблонов. */
 .tpl-exchange-row {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    margin-bottom: 12px;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+/* v1.2.0: поле поиска растягивается на свободное место ряда. */
+#template-search {
+    flex: 1;
+    min-width: 150px;
 }
 
 .tpl-item {
@@ -841,10 +961,30 @@ select.input {
     margin-top: 12px;
 }
 
+/* v1.2.0: поле тела шаблона — фиксированная высота с прокруткой
+   (resize отключён глобальным правилом для textarea). */
 .editor-body {
-    resize: vertical;
     min-height: 140px;
     line-height: 1.5;
+}
+
+#tpl-content {
+    min-height: 260px;
+}
+
+/* v1.2.0: блок визуального предпросмотра шаблона под полем текста. */
+.tpl-preview-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.tpl-preview-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
 }
 
 .cheatsheet-label {
@@ -1571,6 +1711,90 @@ select.input {
 .tag-suggest-item.active {
     background: #222228;
     border-left-color: #E11D48;
+}
+
+/* ============================================================
+   v1.2.0: глобальные правила textarea и окно BB-предпросмотра
+   ============================================================ */
+
+/* Ручное изменение размера у всех textarea отключено — поля растут
+   только за счёт min-height/auto-grow, ресайзер скрыт и в WebKit. */
+textarea {
+    resize: none;
+}
+
+textarea::-webkit-resizer {
+    display: none;
+}
+
+/* Тёмное окно визуального рендера BB-кода (результат отчёта и шаблонов). */
+.bb-preview-box {
+    background: #121215;
+    border: 1px solid #27272E;
+    border-radius: 8px;
+    padding: 14px 16px;
+    color: #E5E7EB;
+    font-size: 14px;
+    line-height: 1.55;
+    word-break: break-word;
+}
+
+/* Цитата [QUOTE] — левая акцентная полоса и подложка. */
+.bb-quote {
+    border-left: 3px solid #E11D48;
+    background: #18181C;
+    padding: 8px 12px;
+    margin: 8px 0;
+    border-radius: 0 6px 6px 0;
+}
+
+/* Имя автора цитаты [QUOTE=Имя]. */
+.bb-quote-author {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+}
+
+/* Спойлер [SPOILER] — раскрывающийся details/summary. */
+.bb-spoiler {
+    margin: 8px 0;
+    border: 1px solid #27272E;
+    border-radius: 6px;
+    padding: 6px 10px;
+    background: #141418;
+}
+
+.bb-spoiler summary {
+    cursor: pointer;
+    user-select: none;
+    font-weight: 600;
+    color: var(--text-secondary);
+    outline: none;
+}
+
+.bb-spoiler summary:hover {
+    color: var(--text-main);
+}
+
+.bb-spoiler[open] summary {
+    margin-bottom: 6px;
+    color: var(--text-main);
+}
+
+/* Плашка-заглушка скриншота или незаполненного поля. */
+.bb-placeholder {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 14px;
+    margin: 6px 0;
+    border: 1px dashed #32323C;
+    border-radius: 8px;
+    background: #141418;
+    color: #52525B;
+    font-size: 12px;
 }
 
 /* ============================================================

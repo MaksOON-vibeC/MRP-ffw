@@ -16,6 +16,9 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     # Нужно, если на ПК есть VPN/виртуальные адаптеры, перехватывающие маршрут.
     "host_ip": "",
     "cleanup_ttl_hours": 24,
+    # v1.2.0: если True — автоочистка uploads/ полностью отключена
+    # (чекбокс «Не удалять» в шторке настроек).
+    "auto_delete_disabled": False,
     "active_uploader": "freeimage",
     "api_keys": {
         "freeimage": "6d207e02198a847aa98d0a2a901485a5",

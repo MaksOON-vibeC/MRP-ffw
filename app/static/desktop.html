@@ -52,11 +52,19 @@
                     <div class="settings-grid">
                         <div class="settings-field">
                             <label for="ttl-input">Автоудаление скринов (часов)</label>
-                            <!-- v1.1.1: кастомный тёмный степпер вместо системного спиннера -->
-                            <div class="num-stepper" id="ttl-stepper">
-                                <button class="stepper-btn" id="ttl-dec-btn" type="button" title="Уменьшить на 1 час">−</button>
-                                <input class="stepper-input" id="ttl-input" type="number" min="1" max="720" step="1" value="24">
-                                <button class="stepper-btn" id="ttl-inc-btn" type="button" title="Увеличить на 1 час">+</button>
+                            <!-- v1.2.0: чекбокс «Не удалять» на одной линии со степпером TTL -->
+                            <div class="ttl-row">
+                                <!-- v1.1.1: кастомный тёмный степпер вместо системного спиннера -->
+                                <div class="num-stepper" id="ttl-stepper">
+                                    <button class="stepper-btn" id="ttl-dec-btn" type="button" title="Уменьшить на 1 час">−</button>
+                                    <input class="stepper-input" id="ttl-input" type="number" min="1" max="720" step="1" value="24">
+                                    <button class="stepper-btn" id="ttl-inc-btn" type="button" title="Увеличить на 1 час">+</button>
+                                </div>
+                                <label class="custom-checkbox" title="Полностью отключить автоудаление старых папок">
+                                    <input type="checkbox" id="auto-delete-disabled">
+                                    <span class="checkbox-box"></span>
+                                    <span class="checkbox-label">Не удалять</span>
+                                </label>
                             </div>
                         </div>
                         <div class="settings-field">
@@ -165,24 +173,38 @@
                         <span>Предпросмотр BB-кода (можно поправить вручную)</span>
                         <span id="preview-toggle">▼</span>
                     </div>
-                    <textarea class="preview-textarea" id="preview-text" spellcheck="false"></textarea>
+                    <!-- v1.2.0: переключение режима просмотра результата -->
+                    <div class="preview-mode-row">
+                        <button class="preview-mode-btn active" data-mode="code" type="button">BB-код</button>
+                        <button class="preview-mode-btn" data-mode="visual" type="button">Предпросмотр</button>
+                    </div>
+                    <textarea class="preview-textarea" id="bbcode-output" spellcheck="false"></textarea>
+                    <div id="report-visual-preview" class="bb-preview-box" style="display: none;"></div>
                 </div>
             </div>
 
             <!-- Вкладка 2: Редактор шаблонов -->
             <div class="tab-panel" id="tab-editor" hidden>
-                <div class="tpl-list" id="tpl-list"></div>
+                <!-- v1.2.0: панель действий и поиска — над списком шаблонов -->
                 <div class="tpl-exchange-row">
                     <button class="btn secondary compact" id="new-tpl-btn" type="button">+ Новый шаблон</button>
                     <button class="btn secondary compact" id="export-tpl-btn" type="button" title="Скачать все шаблоны в JSON-файле">Экспорт JSON</button>
                     <button class="btn secondary compact" id="import-tpl-btn" type="button" title="Загрузить шаблоны из JSON-файла">Импорт JSON</button>
+                    <!-- v1.2.0: живой поиск по названию шаблона -->
+                    <input type="text" class="input" id="template-search" placeholder="Поиск шаблона...">
                     <input type="file" id="import-tpl-input" accept=".json,application/json" hidden>
                 </div>
+                <div class="tpl-list" id="tpl-list"></div>
 
                 <div class="editor-fields">
                     <input class="input" id="tpl-title-input" type="text" placeholder="Название шаблона">
-                    <textarea class="input editor-body" id="tpl-body-input" rows="8" spellcheck="false"
+                    <textarea class="input editor-body" id="tpl-content" rows="8" spellcheck="false"
                         placeholder="Тело BB-кода шаблона, например: 1. Ваш ник: {my_nick}&#10;{img:Доказательства}"></textarea>
+                    <!-- v1.2.0: визуальный предпросмотр BB-кода шаблона -->
+                    <div class="tpl-preview-block">
+                        <div class="tpl-preview-title">Предпросмотр шаблона</div>
+                        <div id="tpl-visual-preview" class="bb-preview-box"></div>
+                    </div>
                 </div>
 
                 <div class="cheatsheet-label">Доступные теги (кликните, чтобы вставить):</div>
