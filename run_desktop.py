@@ -14,11 +14,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 
 
@@ -51,6 +54,79 @@ def is_port_busy(host: str, port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.settimeout(0.5)
         return sock.connect_ex((host, port)) == 0
+
+
+def get_running_version(port: int):
+    """Спрашивает /api/version у инстанса на порту. Возвращает строку версии или None.
+
+    v1.2.0: нужно отличать «на порту уже наш свежий инстанс» от «порт держит
+    зависший старый процесс после автообновления» — иначе новый .exe молча
+    выходил и пользователь видел интерфейс старого/мёртвого сервера.
+    """
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/version", timeout=3) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return str(data.get("version", "") or "")
+    except Exception:  # noqa: BLE001 — любой сбой опроса трактуем как «нет ответа»
+        return None
+
+
+def find_pid_listening_on_port(port: int):
+    """Возвращает PID процесса, слушающего TCP-порт, или None (через netstat)."""
+    try:
+        result = subprocess.run(
+            ["netstat", "-ano", "-p", "TCP"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except OSError:
+        return None
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[3] == "LISTENING" and parts[1].endswith(f":{port}"):
+            try:
+                return int(parts[4])
+            except ValueError:
+                continue
+    return None
+
+
+def process_image_name(pid: int) -> str:
+    """Имя образа процесса по PID (через tasklist), пустая строка если не найден."""
+    try:
+        result = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except OSError:
+        return ""
+    for line in result.stdout.splitlines():
+        if str(pid) in line:
+            # CSV: "ImageName.exe","PID",...
+            name = line.strip('"').split('","')[0]
+            return name.strip('"')
+    return ""
+
+
+def kill_pid_tree(pid: int) -> bool:
+    """Убивает процесс и всё его дерево (для PyInstaller onefile: родитель+дочерний)."""
+    try:
+        result = subprocess.run(
+            ["taskkill", "/PID", str(pid), "/T", "/F"],
+            capture_output=True, text=True, timeout=15,
+        )
+        return result.returncode == 0
+    except OSError:
+        return False
+
+
+def wait_port_free(port: int, timeout: float = 10.0) -> bool:
+    """Ждёт освобождения порта после убийства старого процесса."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not is_port_busy("127.0.0.1", port):
+            return True
+        time.sleep(0.3)
+    return False
 
 
 def cleanup_old_exe() -> None:
@@ -107,11 +183,45 @@ def main() -> None:
     except (TypeError, ValueError):
         port = 8000
 
-    # Дубликаты не создаём: если сервер уже слушает порт — просто открываем браузер.
+    # Дубликаты не создаём: если сервер уже слушает порт — открываем браузер.
+    # v1.2.0: но если на порту висит СТАРЫЙ инстанс (например, зависший процесс
+    # после автообновления) — убиваем его и поднимаемся самим, иначе новый .exe
+    # молча выходил и пользователь видел интерфейс старого/мёртвого сервера.
     if is_port_busy("127.0.0.1", port):
-        print(f"[run_desktop] Порт {port} уже занят — приложение уже запущено, открываю браузер.")
-        open_browser(port)
-        sys.exit(0)
+        from app.services.updater import _parse_version
+        from app.version import APP_VERSION
+
+        running_version = get_running_version(port)
+        same_or_newer = False
+        if running_version:
+            try:
+                same_or_newer = (
+                    _parse_version(running_version) >= _parse_version(APP_VERSION)
+                )
+            except (ValueError, TypeError):
+                same_or_newer = False
+        if same_or_newer:
+            print(f"[run_desktop] Порт {port} уже занят инстансом v{running_version or APP_VERSION} — открываю браузер.")
+            open_browser(port)
+            sys.exit(0)
+
+        pid = find_pid_listening_on_port(port)
+        image = process_image_name(pid) if pid else ""
+        if not pid or "MatreshkaHelper" not in image:
+            # Порт держит не наше приложение — не трогаем чужой процесс.
+            print(f"[run_desktop] Порт {port} занят сторонним процессом ({image or 'неизвестен'}) — открываю браузер.")
+            open_browser(port)
+            sys.exit(0)
+
+        print(
+            f"[run_desktop] Порт {port} держит старый инстанс (PID {pid}, "
+            f"версия: {running_version or 'нет ответа'}) — перезапускаю текущей версией."
+        )
+        if not kill_pid_tree(pid):
+            print("[run_desktop] Не удалось завершить старый процесс — открываю браузер.")
+            open_browser(port)
+            sys.exit(0)
+        wait_port_free(port, timeout=10.0)
 
     import uvicorn
 
