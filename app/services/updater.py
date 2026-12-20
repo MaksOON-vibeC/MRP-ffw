@@ -1,8 +1,13 @@
-"""Модуль автообновлений через GitHub Releases (Milestone 5).
+"""Модуль автообновлений через GitHub Releases (Milestone 5, фикс v1.0.3).
 
-check_for_updates() — асинхронно опрашивает /releases/latest и сравнивает теги.
+check_for_updates() — асинхронно опрашивает официальный REST API GitHub
+(https://api.github.com/repos/{repo}/releases/latest) и сравнивает теги.
 apply_update()      — только в собранном .exe: скачивает новый бинарник,
                       атомарно подменяет текущий и перезапускается.
+
+В v1.0.2 запрос шёл на веб-страницу github.com/{repo}/releases/latest, которая
+отдаёт HTML вместо JSON — проверка всегда падала с network_error, а фронтенд
+показывал «Обновлений нет» вместо реальной причины.
 """
 
 from __future__ import annotations
@@ -22,6 +27,13 @@ from app.version import APP_VERSION, GITHUB_REPO
 
 # Имя исполняемого файла в релизе GitHub (совпадает с --name в build.bat).
 EXE_NAME = "MatreshkaHelper.exe"
+
+# Обязательные заголовки для GitHub REST API: без User-Agent запрос может
+# быть отклонён, Accept фиксирует формат ответа.
+API_HEADERS = {
+    "Accept": "application/vnd.github+json",
+    "User-Agent": "MatreshkaHelper-Updater",
+}
 
 
 def _parse_version(raw: str) -> tuple:
@@ -48,10 +60,12 @@ def _is_newer(latest_version: str, current_version: str) -> bool:
 
 
 async def check_for_updates() -> Dict[str, Any]:
-    """Проверяет наличие новой версии на GitHub Releases.
+    """Проверяет наличие новой версии через официальный GitHub REST API.
 
     Возвращает {"update_available", "current_version", "latest_version",
-    "download_url", "release_notes"} либо {"reason": ...} при ошибке/настройках.
+    "download_url", "release_notes", "reason"}. reason: "up_to_date", "no_releases",
+    "asset_missing", "http_error_<код>", "network_error: ...", "bad_response",
+    "repo_not_set".
     """
     if not GITHUB_REPO:
         return {
@@ -60,17 +74,39 @@ async def check_for_updates() -> Dict[str, Any]:
             "reason": "repo_not_set",
         }
 
-    url = f"https://github.com/{GITHUB_REPO}/releases/latest"
+    repo = GITHUB_REPO.strip()
+    url = f"https://api.github.com/repos/{repo}/releases/latest"
     try:
         async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-            response = await client.get(url, headers={"Accept": "application/vnd.github+json"})
-            response.raise_for_status()
-            data = response.json()
+            response = await client.get(url, headers=API_HEADERS)
     except Exception as exc:  # noqa: BLE001 — любая сетевая ошибка не критична
         return {
             "update_available": False,
             "current_version": APP_VERSION,
             "reason": f"network_error: {exc}",
+        }
+
+    if response.status_code == 404:
+        # Репозиторий доступен, но ни одного релиза ещё не опубликовано.
+        return {
+            "update_available": False,
+            "current_version": APP_VERSION,
+            "reason": "no_releases",
+        }
+    if response.status_code != 200:
+        return {
+            "update_available": False,
+            "current_version": APP_VERSION,
+            "reason": f"http_error_{response.status_code}",
+        }
+
+    try:
+        data = response.json()
+    except ValueError:
+        return {
+            "update_available": False,
+            "current_version": APP_VERSION,
+            "reason": "bad_response",
         }
 
     if not isinstance(data, dict):
@@ -80,8 +116,8 @@ async def check_for_updates() -> Dict[str, Any]:
             "reason": "bad_response",
         }
 
-    tag = str(data.get("tag_name", "") or "")
-    latest_version = tag.lstrip("vV") or tag
+    tag = str(data.get("tag_name", "") or "").strip()
+    latest_version = tag.lstrip("vV").strip() or tag
 
     download_url = ""
     assets = data.get("assets")
@@ -91,13 +127,28 @@ async def check_for_updates() -> Dict[str, Any]:
                 download_url = str(asset.get("browser_download_url", "") or "")
                 break
 
-    return {
-        "update_available": bool(download_url) and _is_newer(latest_version, APP_VERSION),
+    base_result: Dict[str, Any] = {
         "current_version": APP_VERSION,
         "latest_version": latest_version,
         "download_url": download_url,
         "release_notes": str(data.get("body", "") or ""),
     }
+
+    if not _is_newer(latest_version, APP_VERSION):
+        # Текущая версия совпадает с релизом или новее — обновлений нет.
+        base_result["update_available"] = False
+        base_result["reason"] = "up_to_date"
+        return base_result
+
+    if not download_url:
+        # Релиз новее, но бинарник к нему ещё не прикреплён — ставить нечего.
+        base_result["update_available"] = False
+        base_result["reason"] = "asset_missing"
+        return base_result
+
+    base_result["update_available"] = True
+    base_result["reason"] = "ok"
+    return base_result
 
 
 def apply_update(download_url: str) -> Dict[str, Any]:
@@ -118,8 +169,11 @@ def apply_update(download_url: str) -> Dict[str, Any]:
     new_path = APP_DIR / (current_exe.name + ".new")
 
     # 1. Скачивание нового бинарника во временный файл .new.
+    # User-Agent обязателен: GitHub CDN может отклонять запросы без него;
+    # follow_redirects=True — редирект с github.com на objects.githubusercontent.com.
     try:
-        with httpx.Client(timeout=300.0, follow_redirects=True) as client:
+        with httpx.Client(timeout=300.0, follow_redirects=True,
+                          headers={"User-Agent": "MatreshkaHelper-Updater"}) as client:
             with client.stream("GET", download_url) as response:
                 response.raise_for_status()
                 with open(new_path, "wb") as fh:

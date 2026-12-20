@@ -1219,6 +1219,16 @@
         }
     }
 
+    // Человекочитаемое описание причин ошибки проверки обновлений (v1.0.3):
+    // раньше любая ошибка тихо показывала «Обновлений нет».
+    function updateCheckErrorMessage(reason) {
+        if (reason === 'asset_missing') return 'к новому релизу не прикреплён MatreshkaHelper.exe';
+        if (reason.startsWith('network_error')) return 'сеть недоступна или GitHub не отвечает';
+        if (reason.startsWith('http_error')) return 'GitHub вернул ошибку HTTP (' + reason.replace('http_error_', '') + ')';
+        if (reason === 'no_releases') return 'на GitHub ещё нет ни одного релиза';
+        return reason || 'неизвестная ошибка';
+    }
+
     async function checkForUpdates(silent) {
         els.versionBadge.disabled = true;
         try {
@@ -1227,10 +1237,20 @@
             if (result.update_available === true && result.download_url) {
                 els.updateBtn.textContent = 'Обновить до v' + result.latest_version;
                 els.updateBtn.hidden = false;
+                if (!silent) showToast('Доступна новая версия v' + result.latest_version, 'ok');
             } else {
                 els.updateBtn.hidden = true;
                 if (!silent) {
-                    showToast('Обновлений нет — установлена актуальная версия.', 'ok');
+                    const reason = String(result.reason || '');
+                    if (reason.startsWith('network_error') || reason.startsWith('http_error')
+                        || reason === 'asset_missing' || reason === 'bad_response' || reason === 'no_releases') {
+                        // Реальная ошибка проверки — показываем причину, а не «актуальную версию».
+                        showToast('Не удалось проверить обновления: ' + updateCheckErrorMessage(reason), 'error');
+                    } else if (reason === 'up_to_date') {
+                        // Версия действительно совпадает с релизом или новее.
+                        showToast('Обновлений нет — установлена актуальная версия.', 'ok');
+                    }
+                    // reason === 'repo_not_set' — автообновления не настроены, молчим.
                 }
             }
         } catch (err) {
