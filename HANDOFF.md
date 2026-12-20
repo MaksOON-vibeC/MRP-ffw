@@ -1,6 +1,6 @@
 # HANDOFF: Текущий статус проекта
 
-- **Версия:** v1.2.0 | Ветка: `main` | Репозиторий: `MaksOON-vibeC/MRP-ffw`
+- **Версия:** v1.2.1 | Ветка: `main` | Репозиторий: `MaksOON-vibeC/MRP-ffw`
 - **Дата:** 2026-12-21
 
 ## Стек и инструменты
@@ -24,18 +24,18 @@
 - Поиск по шаблонам (`#template-search`), панель действий над списком, список ограничен 210px.
 - Auto-grow `#tpl-content` без прыжка скролла; анимация заезда шторки под шапку с приклеенной пилюлей.
 
+## Микропатч v1.2.1
+- Колонка степпера TTL: `minmax(230px, max-content)` + `.ttl-row { flex-shrink: 0 }` — чекбокс «Не удалять» больше не обрезает степпер справа.
+- Язычок шторки в свёрнутом состоянии прижат к шапке без зазора: убран `margin-top: -24px`, `.work-content.drawer-collapsed { padding-top: 0 }`, `#autofill-card { margin-top: 16px }`.
+
 ## Шпаргалка сборки
 ```bat
 :: Полный релиз (сборка + git push + GitHub Release):
 cmd /c release.bat "Краткое описание изменений"
-
 :: Ручная сборка .exe:
 .venv\Scripts\pyinstaller.exe --noconfirm --onefile --windowed --name MatreshkaHelper --add-data "app/static;app/static" run_desktop.py
-:: -> dist\MatreshkaHelper.exe
-
 :: Установщик:
 "C:\Program Files\Inno Setup 7\ISCC.exe" installer.iss
-:: -> dist\MatreshkaHelper_Setup.exe
 ```
 
 ## Правила (см. AGENT_RULES.md)
