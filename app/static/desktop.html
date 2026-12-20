@@ -53,12 +53,13 @@
                         <div class="settings-field">
                             <label for="ttl-input">Автоудаление скринов (часов)</label>
                             <input class="input" id="ttl-input" type="number" min="1" max="8760" step="1" value="24">
-                            <div class="field-hint">Старые папки с фото автоматически удаляются с ПК через указанное время</div>
                         </div>
-                        <div class="settings-field" style="width: 240px;">
+                        <div class="settings-field">
                             <label>Активный хостинг</label>
                             <div id="uploader-dropdown"></div>
                         </div>
+                        <!-- Подсказка про автоудаление вынесена на всю ширину под контролами (v1.1.0) -->
+                        <div class="field-hint settings-grid-hint">Старые папки с фото автоматически удаляются с ПК через указанное время</div>
                     </div>
                     <!-- Динамическое поле API-ключа: показывается только для выбранного хостинга -->
                     <div class="settings-field" style="width: 100%; margin-top: 12px;">
@@ -76,8 +77,8 @@
             <!-- Язычок-переключатель шторки -->
             <button class="top-drawer-tab" id="drawer-tab" type="button" title="Показать/скрыть панель подключения">
                 <span class="phone-dot" id="phone-dot"></span>
-                <svg width="10" height="6" viewBox="0 0 10 6" fill="none" aria-hidden="true">
-                    <path d="M1 1l4 4 4-4" stroke="#8E8E9A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M3.5 5.5L8 10.5l4.5-5" stroke="#8E8E9A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
             </button>
         </div>

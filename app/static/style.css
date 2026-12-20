@@ -297,13 +297,25 @@ body.desktop {
     border-color: #E11D48;
 }
 
-/* Свернутая шторка: пилюля аккуратно висит по центру под шапкой
-   MATRESHKA HELPER // LAN SYNC с зазором 8px (padding-top: 24px у
-   .work-content минус отступ -16px). Отрицательный отступ не обрезается:
-   скролл-контейнер клипует по границе padding box, а пилюля остаётся
-   внутри неё. */
+/* v1.1.0: в свёрнутом состоянии пилюля-язычок жёстко закреплена (sticky)
+   сразу под шапкой MATRESHKA HELPER // LAN SYNC и не уезжает при прокрутке
+   рабочей зоны .work-content — QR-код и настройки всегда доступны без
+   скролла наверх. В раскрытом состоянии wrapper возвращается в обычный
+   поток прокрутки вместе со своей пилюлей. Класс .drawer-collapsed на
+   .work-content (ставит JS) увеличивает верхний отступ до 32px, чтобы
+   закреплённая пилюля не перекрывала аккордеон «Автоподстановка». */
+.top-drawer-wrapper.collapsed {
+    position: sticky;
+    top: 8px;
+    z-index: 60;
+}
+
 .top-drawer-wrapper.collapsed .top-drawer-tab {
-    margin-top: -16px;
+    margin-top: 0;
+}
+
+.work-content.drawer-collapsed {
+    padding-top: 32px;
 }
 
 .phone-dot {
@@ -386,11 +398,20 @@ body.desktop {
     flex-wrap: wrap;
 }
 
+/* v1.1.0: сетка настроек на CSS Grid — инпут часов и триггер дропдауна
+   хостинга выровнены строго на одну горизонтальную линию (justify-content:
+   flex-end прижимает контролы к низу равной по высоте строки), а длинная
+   подсказка про автоудаление занимает всю ширину под контролами. */
 .settings-grid {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 140px 240px;
+    gap: 6px 10px;
+    align-items: stretch;
     margin-bottom: 12px;
+}
+
+.settings-grid-hint {
+    grid-column: 1 / -1;
 }
 
 select.input {
@@ -400,8 +421,9 @@ select.input {
 .settings-field {
     display: flex;
     flex-direction: column;
+    justify-content: flex-end;
     gap: 6px;
-    width: 140px;
+    min-width: 0;
 }
 
 .settings-field label {
@@ -608,6 +630,12 @@ select.input {
 
 .preview-head:hover {
     color: var(--text-main);
+}
+
+/* v1.1.0: стрелка сворачиваемого предпросмотра BB-кода крупнее. */
+#preview-toggle {
+    font-size: 16px;
+    line-height: 1;
 }
 
 .preview-textarea {
@@ -1111,9 +1139,11 @@ select.input {
     white-space: nowrap;
 }
 
+/* v1.1.0: стрелки кастомных дропдаунов крупнее и чётче. */
 .dd-arrow {
     color: #8E8E9A;
-    font-size: 11px;
+    font-size: 15px;
+    line-height: 1;
     flex-shrink: 0;
     transition: transform 0.2s ease;
 }
@@ -1198,9 +1228,10 @@ select.input {
     padding: 3px 10px;
 }
 
+/* v1.1.0: стрелка аккордеона «Автоподстановка в шаблоны» крупнее. */
 .autofill-arrow {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 16px;
     line-height: 1;
     transition: transform 0.2s ease;
 }
@@ -1401,6 +1432,44 @@ select.input {
 
 .tut-skip:hover {
     color: var(--text-main);
+}
+
+/* ============================================================
+   v1.1.0: всплывающее автодополнение тегов «{...}» в редакторе
+   ============================================================ */
+
+.tag-suggest {
+    position: fixed;
+    z-index: 300;
+    min-width: 220px;
+    max-width: 340px;
+    background: #18181C;
+    border: 1px solid #27272E;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+    padding: 4px 0;
+    overflow: hidden;
+}
+
+.tag-suggest[hidden] {
+    display: none;
+}
+
+.tag-suggest-item {
+    padding: 7px 12px;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 13px;
+    color: #F4F4F6;
+    cursor: pointer;
+    border-left: 2px solid transparent;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tag-suggest-item.active {
+    background: #222228;
+    border-left-color: #E11D48;
 }
 
 /* ============================================================

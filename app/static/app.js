@@ -69,6 +69,11 @@
     let currentSession = null;  // Текущая сессия
     let toastTimer = null;
 
+    // v1.1.0: контейнер прокрутки левой рабочей зоны — на нём ставим класс
+    // .drawer-collapsed (увеличенный верхний отступ под закреплённую пилюлю),
+    // а также слушаем его скролл, чтобы закрывать меню подсказок тегов.
+    const workContent = document.querySelector('.work-content');
+
     // Состояние конструктора (Milestone 3)
     let templates = [];
     let activeTemplate = null;
@@ -452,6 +457,9 @@
                 }),
             });
             updateAutofillStatus();
+            // v1.1.0: после сохранения шпаргалка редактора гарантированно
+            // обновляется и включает все сохранённые пользовательские теги.
+            renderCheatsheet();
             showToast('Данные сохранены.', 'ok');
         } catch (err) {
             showToast('Не удалось сохранить профиль: ' + err.message, 'error');
@@ -936,6 +944,180 @@
         }
     }
 
+    /* ---------- Автодополнение тегов «{...}» в редакторе (v1.1.0) ---------- */
+
+    const suggestEl = document.createElement('div');
+    suggestEl.className = 'tag-suggest';
+    suggestEl.hidden = true;
+    document.body.appendChild(suggestEl);
+
+    let suggestItems = [];
+    let suggestIndex = 0;
+    let suggestOpen = false;
+
+    // Все доступные теги: системные + актуальные сохранённые пользовательские.
+    function getTagCandidates() {
+        const list = [
+            { tag: '{my_nick}' },
+            { tag: '{server}' },
+            { tag: '{fraction}' },
+            { tag: '{rank}' },
+            { tag: '{fraction_rank}' },
+            { tag: '{vk}' },
+            { tag: '{date}' },
+            { tag: '{text:}', cursorInside: true },
+            { tag: '{img:}', cursorInside: true },
+        ];
+        for (const key of Object.keys(collectCustomTags())) {
+            list.push({ tag: '{' + key + '}' });
+        }
+        return list;
+    }
+
+    // Координаты каретки в textarea через зеркальный div с теми же стилями.
+    function getCaretOffset(ta, position) {
+        const cs = getComputedStyle(ta);
+        const mirror = document.createElement('div');
+        mirror.style.position = 'absolute';
+        mirror.style.visibility = 'hidden';
+        mirror.style.whiteSpace = 'pre-wrap';
+        mirror.style.wordWrap = 'break-word';
+        for (const prop of ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+            'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+            'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']) {
+            mirror.style[prop] = cs[prop];
+        }
+        mirror.textContent = ta.value.slice(0, position);
+        const marker = document.createElement('span');
+        marker.textContent = '\u200b';
+        mirror.appendChild(marker);
+        document.body.appendChild(mirror);
+        const mRect = marker.getBoundingClientRect();
+        const tRect = ta.getBoundingClientRect();
+        document.body.removeChild(mirror);
+        return {
+            top: mRect.top - tRect.top,
+            left: mRect.left - tRect.left,
+            lineHeight: parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.5),
+        };
+    }
+
+    function closeSuggest() {
+        suggestOpen = false;
+        suggestItems = [];
+        suggestEl.hidden = true;
+    }
+
+    function renderSuggest() {
+        suggestEl.innerHTML = '';
+        suggestItems.forEach((item, index) => {
+            const el = document.createElement('div');
+            el.className = 'tag-suggest-item' + (index === suggestIndex ? ' active' : '');
+            el.textContent = item.tag;
+            // mousedown + preventDefault — textarea не теряет фокус до вставки.
+            el.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                applySuggestion(item);
+            });
+            suggestEl.appendChild(el);
+        });
+    }
+
+    function positionSuggest() {
+        const ta = els.tplBodyInput;
+        const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+        const caret = getCaretOffset(ta, pos);
+        const tRect = ta.getBoundingClientRect();
+        let top = tRect.top + caret.top - ta.scrollTop + caret.lineHeight + 4;
+        let left = tRect.left + caret.left;
+        // Клампинг по краям окна браузера.
+        const h = suggestEl.offsetHeight || 120;
+        const w = suggestEl.offsetWidth || 220;
+        top = Math.min(Math.max(8, top), Math.max(8, window.innerHeight - h - 8));
+        left = Math.min(Math.max(8, left), Math.max(8, window.innerWidth - w - 8));
+        suggestEl.style.top = top + 'px';
+        suggestEl.style.left = left + 'px';
+    }
+
+    function updateSuggest() {
+        const ta = els.tplBodyInput;
+        const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+        // Незакрытый «{» с подстрокой без пробелов и без «}» перед кареткой.
+        const m = ta.value.slice(0, pos).match(/\{([^{}\s]*)$/);
+        if (!m) { closeSuggest(); return; }
+        const query = m[1].toLowerCase();
+        const candidates = getTagCandidates()
+            .filter(c => c.tag.slice(1, -1).toLowerCase().startsWith(query));
+        if (candidates.length === 0) { closeSuggest(); return; }
+        suggestItems = candidates;
+        suggestIndex = 0;
+        renderSuggest();
+        suggestEl.hidden = false;
+        positionSuggest();
+        suggestOpen = true;
+    }
+
+    function applySuggestion(item) {
+        const ta = els.tplBodyInput;
+        const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+        const before = ta.value.slice(0, pos);
+        const m = before.match(/\{([^{}\s]*)$/);
+        if (!m) { closeSuggest(); return; }
+        const start = pos - m[1].length - 1; // позиция символа «{»
+        let after = ta.value.slice(pos);
+        let insert = item.tag;
+        let cursor;
+        if (item.cursorInside) {
+            // Для {text:} и {img:} курсор ставится внутрь, перед «}».
+            if (after.startsWith('}')) after = after.slice(1);
+            else insert += '}';
+            cursor = start + insert.length - 1;
+        } else {
+            // Если сразу после курсора уже стоит «}» — не дублируем её.
+            if (after.startsWith('}')) after = after.slice(1);
+            cursor = start + insert.length;
+        }
+        ta.value = before.slice(0, start) + insert + after;
+        closeSuggest();
+        ta.focus();
+        ta.selectionStart = ta.selectionEnd = cursor;
+    }
+
+    els.tplBodyInput.addEventListener('input', updateSuggest);
+
+    els.tplBodyInput.addEventListener('keydown', (e) => {
+        if (!suggestOpen) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            // Перехватываем, чтобы курсор не прыгал по строкам textarea.
+            e.preventDefault();
+            const delta = e.key === 'ArrowDown' ? 1 : -1;
+            suggestIndex = (suggestIndex + delta + suggestItems.length) % suggestItems.length;
+            renderSuggest();
+        } else if (e.key === 'Tab' || e.key === 'Enter') {
+            e.preventDefault();
+            applySuggestion(suggestItems[suggestIndex]);
+        } else if (e.key === 'Escape' || e.key === ' ' || e.key === '}') {
+            closeSuggest();
+        }
+    });
+
+    // Клик вне меню подсказок закрывает его.
+    document.addEventListener('mousedown', (e) => {
+        if (suggestOpen && !suggestEl.contains(e.target)) closeSuggest();
+    });
+
+    // При прокрутке рабочей зоны подсказки закрываем — позиция каретки устареет.
+    if (workContent) workContent.addEventListener('scroll', () => { if (suggestOpen) closeSuggest(); });
+
+    /* ---------- Отключение контекстного меню ПКМ (v1.1.0) ---------- */
+
+    document.addEventListener('contextmenu', (event) => {
+        // В текстовых полях разрешаем стандартное меню браузера (вставка/копирование).
+        const target = event.target;
+        if (target && typeof target.closest === 'function' && target.closest('input, textarea')) return;
+        event.preventDefault();
+    });
+
     function renderCheatsheet() {
         els.cheatsheet.innerHTML = '';
         const tags = CHEATSHEET_TAGS.slice();
@@ -1181,10 +1363,12 @@
 
     function collapseDrawer() {
         els.drawerWrapper.classList.add('collapsed');
+        if (workContent) workContent.classList.add('drawer-collapsed');
     }
 
     function expandDrawer() {
         els.drawerWrapper.classList.remove('collapsed');
+        if (workContent) workContent.classList.remove('drawer-collapsed');
     }
 
     function toggleDrawer() {
@@ -1215,6 +1399,9 @@
         els.tabEditorBtn.classList.toggle('active', !fillActive);
         els.tabFill.hidden = !fillActive;
         els.tabEditor.hidden = fillActive;
+        // v1.1.0: при переходе на вкладку «Редактор шаблонов» шпаргалка
+        // гарантированно перерисовывается со всеми сохранёнными тегами.
+        if (!fillActive) renderCheatsheet();
     }
 
     /* ---------- Версия и автообновления (Milestone 5) ---------- */

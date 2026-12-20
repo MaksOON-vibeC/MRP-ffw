@@ -201,11 +201,31 @@ def apply_update(download_url: str) -> Dict[str, Any]:
             pass
         return {"status": "error", "message": f"Не удалось заменить .exe файл: {exc}"}
 
-    # 3. Перезапуск нового процесса через 1 секунду и выход старого.
+    # 3. Перезапуск нового процесса и выход старого.
+    #
+    # v1.1.0: фикс падения _overlapped.pyd при перезапуске .exe после
+    # автообновления. PyInstaller --onefile дочерний процесс наследовал от
+    # умирающего родителя переменные окружения _MEIPASS2 / _PYI_* и пытался
+    # загрузить _overlapped.pyd из удаляемой временной папки _MEI*, а также
+    # мог стартовать раньше освобождения порта 8000. Поэтому:
+    #   - окружение нового процесса очищается от всех переменных _MEI*/_PYI*;
+    #   - на Windows запуск идёт через cmd с задержкой `timeout /t 2` — время
+    #     на освобождение порта и очистку старой временной папки, сам exe
+    #     стартует detached (отдельная группа процессов, не умрёт вместе с нами).
+    clean_env = {k: v for k, v in os.environ.items() if not k.startswith(("_MEI", "_PYI"))}
+
     def restart() -> None:
         time.sleep(1.0)
         try:
-            subprocess.Popen([str(current_exe)])
+            if os.name == "nt":
+                subprocess.Popen(
+                    ["cmd", "/c", f'timeout /t 2 /nobreak > nul && start "" "{current_exe}"'],
+                    env=clean_env,
+                    creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+                    close_fds=True,
+                )
+            else:
+                subprocess.Popen([str(current_exe)], env=clean_env)
         finally:
             os._exit(0)
 

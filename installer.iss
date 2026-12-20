@@ -6,7 +6,7 @@
 ; ---------------------------------------------------------------
 
 #define MyAppName "Matreshka Helper"
-#define MyAppVersion "1.0.4"
+#define MyAppVersion "1.1.0"
 #define MyAppExeName "MatreshkaHelper.exe"
 #define MyAppPublisher "Matreshka Forum Helper"
 
