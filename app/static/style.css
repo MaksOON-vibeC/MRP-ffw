@@ -214,8 +214,10 @@ body.desktop {
    Выдвижная верхняя шторка (подключение + настройки)
    ============================================================ */
 
-/* Шторка — прямой ребёнок .work-area (вне .work-content с overflow),
-   поэтому отрицательные отступы язычка не обрезаются скролл-контейнером. */
+/* Шторка — первый ребёнок .work-content (скролл-контейнера), поэтому
+   при раскрытии вся левая рабочая зона прокручивается единым полотном.
+   Боковые отступы не нужны: их задаёт padding: 24px у .work-content,
+   а нижний зазор до аккордеона даёт gap: 16px того же контейнера. */
 .top-drawer-wrapper {
     position: relative;
     width: auto;
@@ -223,7 +225,7 @@ body.desktop {
     flex-direction: column;
     align-items: center;
     z-index: 50;
-    margin: 0 24px 16px;
+    margin: 0;
 }
 
 .top-drawer-body {
@@ -280,12 +282,13 @@ body.desktop {
     border-color: #E11D48;
 }
 
-/* Свернутая шторка: пилюля поднимается и наполовину (12px из 24px)
-   наезжает на нижнюю границу шапки MATRESHKA HELPER // LAN SYNC.
-   Шторка вынесена из .work-content, поэтому отрицательный отступ
-   считается от границы шапки, а не от padding-top: 24px контента. */
+/* Свернутая шторка: пилюля аккуратно висит по центру под шапкой
+   MATRESHKA HELPER // LAN SYNC с зазором 8px (padding-top: 24px у
+   .work-content минус отступ -16px). Отрицательный отступ не обрезается:
+   скролл-контейнер клипует по границе padding box, а пилюля остаётся
+   внутри неё. */
 .top-drawer-wrapper.collapsed .top-drawer-tab {
-    margin-top: -12px;
+    margin-top: -16px;
 }
 
 .phone-dot {
