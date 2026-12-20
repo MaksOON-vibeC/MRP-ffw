@@ -800,9 +800,15 @@ select.input {
     font-size: 13px;
 }
 
+/* v1.1.3: название с ellipsis и flex: 1 — кнопка «Удалить» справа всегда
+   помещается целиком без обрезания (у .tpl-item gap: 8px, у .tpl-actions
+   flex-shrink: 0 уже заданы). */
 .tpl-item .tpl-name {
     min-width: 0;
-    word-break: break-all;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .tpl-actions {
@@ -1529,17 +1535,21 @@ select.input {
    v1.1.0: всплывающее автодополнение тегов «{...}» в редакторе
    ============================================================ */
 
+/* v1.1.3: position: fixed + z-index 9999 — меню позиционируется в экранных
+   координатах getBoundingClientRect() и не зависит от overflow/скролла
+   .work-content; max-height ограничивает список при большом числе тегов. */
 .tag-suggest {
     position: fixed;
-    z-index: 300;
+    z-index: 9999;
     min-width: 220px;
     max-width: 340px;
+    max-height: 220px;
+    overflow-y: auto;
     background: #18181C;
     border: 1px solid #27272E;
     border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
     padding: 4px 0;
-    overflow: hidden;
 }
 
 .tag-suggest[hidden] {

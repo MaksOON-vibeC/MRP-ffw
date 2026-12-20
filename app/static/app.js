@@ -1001,30 +1001,44 @@
         return list;
     }
 
-    // Координаты каретки в textarea через зеркальный div с теми же стилями.
-    function getCaretOffset(ta, position) {
+    // v1.1.3: скрытое зеркальное div для точного расчёта координат
+    // каретки как в VS Code — живёт постоянно, стили синхронизируются с textarea.
+    const caretMirror = document.createElement('div');
+    caretMirror.id = 'caret-mirror';
+    caretMirror.setAttribute('aria-hidden', 'true');
+    caretMirror.style.position = 'fixed';
+    caretMirror.style.left = '-9999px';
+    caretMirror.style.top = '0';
+    caretMirror.style.visibility = 'hidden';
+    caretMirror.style.pointerEvents = 'none';
+    caretMirror.style.whiteSpace = 'pre-wrap';
+    caretMirror.style.wordWrap = 'break-word';
+    caretMirror.style.overflowWrap = 'break-word';
+    document.body.appendChild(caretMirror);
+
+    // Копируем в зеркало все текстовые и блочные свойства textarea.
+    function syncCaretMirrorStyles(ta) {
         const cs = getComputedStyle(ta);
-        const mirror = document.createElement('div');
-        mirror.style.position = 'absolute';
-        mirror.style.visibility = 'hidden';
-        mirror.style.whiteSpace = 'pre-wrap';
-        mirror.style.wordWrap = 'break-word';
         for (const prop of ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
             'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
-            'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']) {
-            mirror.style[prop] = cs[prop];
+            'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing',
+            'textTransform', 'textIndent']) {
+            caretMirror.style[prop] = cs[prop];
         }
-        mirror.textContent = ta.value.slice(0, position);
+    }
+
+    // Позиция каретки внутри textarea (в пикселях от её контентного начала).
+    function getCaretOffset(ta, position) {
+        syncCaretMirrorStyles(ta);
+        caretMirror.textContent = ta.value.substring(0, position);
         const marker = document.createElement('span');
-        marker.textContent = '\u200b';
-        mirror.appendChild(marker);
-        document.body.appendChild(mirror);
-        const mRect = marker.getBoundingClientRect();
-        const tRect = ta.getBoundingClientRect();
-        document.body.removeChild(mirror);
+        marker.id = 'caret-marker';
+        marker.innerHTML = '&#8203;';
+        caretMirror.appendChild(marker);
+        const cs = getComputedStyle(ta);
         return {
-            top: mRect.top - tRect.top,
-            left: mRect.left - tRect.left,
+            left: marker.offsetLeft,
+            top: marker.offsetTop,
             lineHeight: parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.5),
         };
     }
@@ -1050,20 +1064,26 @@
         });
     }
 
+    // v1.1.3: меню позиционируется строго у каретки в экранных координатах
+    // (position: fixed + getBoundingClientRect), снизу строки, а если места
+    // не хватает — над строкой.
     function positionSuggest() {
         const ta = els.tplBodyInput;
         const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
         const caret = getCaretOffset(ta, pos);
-        const tRect = ta.getBoundingClientRect();
-        let top = tRect.top + caret.top - ta.scrollTop + caret.lineHeight + 4;
-        let left = tRect.left + caret.left;
-        // Клампинг по краям окна браузера.
-        const h = suggestEl.offsetHeight || 120;
-        const w = suggestEl.offsetWidth || 220;
-        top = Math.min(Math.max(8, top), Math.max(8, window.innerHeight - h - 8));
-        left = Math.min(Math.max(8, left), Math.max(8, window.innerWidth - w - 8));
-        suggestEl.style.top = top + 'px';
+        const rect = ta.getBoundingClientRect();
+        const caretX = rect.left + caret.left - ta.scrollLeft;
+        const caretY = rect.top + caret.top - ta.scrollTop;
+        // Меню уже показано (hidden снят в updateSuggest) — меряем реальные габариты.
+        const menuRect = suggestEl.getBoundingClientRect();
+        const left = Math.max(12, Math.min(caretX, window.innerWidth - menuRect.width - 16));
+        let top = caretY + caret.lineHeight + 4;
+        if (top + menuRect.height > window.innerHeight - 12) {
+            // Снизу не хватает места — открываем меню над текущей строкой.
+            top = caretY - menuRect.height - 4;
+        }
         suggestEl.style.left = left + 'px';
+        suggestEl.style.top = Math.max(12, top) + 'px';
     }
 
     function updateSuggest() {
@@ -1133,8 +1153,10 @@
         if (suggestOpen && !suggestEl.contains(e.target)) closeSuggest();
     });
 
-    // При прокрутке рабочей зоны подсказки закрываем — позиция каретки устареет.
+    // При прокрутке рабочей зоны или самой textarea подсказки скрываем —
+    // позиция каретки устаревает (v1.1.3).
     if (workContent) workContent.addEventListener('scroll', () => { if (suggestOpen) closeSuggest(); });
+    els.tplBodyInput.addEventListener('scroll', () => { if (suggestOpen) closeSuggest(); });
 
     /* ---------- Отключение контекстного меню ПКМ (v1.1.0) ---------- */
 
