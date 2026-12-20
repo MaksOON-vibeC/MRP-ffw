@@ -247,6 +247,21 @@ body.desktop {
     border-bottom-width: 0;
 }
 
+/* v1.0.4: в раскрытом состоянии открываем overflow, иначе выпадающий список
+   «Активный хостинг» (.dd-menu) обрезается нижней границей карточки настроек.
+   Переключение на visible идёт с задержкой 0.4s — после завершения анимации
+   раскрытия, чтобы содержимое не вылезало наружу, пока max-height ещё растёт;
+   при сворачивании класс .collapsed мгновенно возвращает overflow: hidden
+   (базовое правило без transition для overflow). */
+.top-drawer-wrapper:not(.collapsed) .top-drawer-body {
+    overflow: visible;
+    transition:
+        max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+        opacity 0.25s ease,
+        padding 0.35s ease,
+        overflow 0s linear 0.4s;
+}
+
 .drawer-settings {
     margin-top: 16px;
     padding-top: 16px;

@@ -203,6 +203,15 @@
     }
 
     const uploaderDD = createDropdown('uploader-dropdown', onUploaderChange);
+    // v1.0.4: список провайдеров передаётся явно — без setOptions() дропдаун
+    // пустой, а setValue() не находит совпадение и триггер остаётся без текста.
+    uploaderDD.setOptions([
+        { value: 'freeimage', label: 'Freeimage.host (рекомендуется)' },
+        { value: 'imgbb', label: 'ImgBB' },
+        { value: 'imgur', label: 'Imgur' },
+    ]);
+    // Дефолтное отображение до загрузки настроек, чтобы триггер не был пустым.
+    uploaderDD.setValue('freeimage');
     const tplDD = createDropdown('tpl-dropdown', (id) => selectTemplate(id));
 
     /* ---------- Информация и настройки ---------- */
@@ -256,12 +265,15 @@
 
             const s = info.settings || {};
             if (typeof s.cleanup_ttl_hours === 'number') els.ttlInput.value = s.cleanup_ttl_hours;
-            if (s.active_uploader) uploaderDD.setValue(s.active_uploader);
+            // v1.0.4: активный провайдер подставляется всегда (дефолт — freeimage),
+            // а не только при непустом значении в настройках.
+            uploaderDD.setValue(s.active_uploader || 'freeimage');
             const keys = s.api_keys || {};
             apiKeysState.freeimage = keys.freeimage || '';
             apiKeysState.imgbb = keys.imgbb || '';
             apiKeysState.imgur = keys.imgur || '';
-            applyApiKeyField(uploaderDD.getValue());
+            // Лейбл/подсказка поля API-ключа синхронизируются с выбранным провайдером.
+            applyApiKeyField(uploaderDD.getValue() || 'freeimage');
         } catch (err) {
             els.mobileUrl.textContent = 'Не удалось получить адрес: ' + err.message;
         }

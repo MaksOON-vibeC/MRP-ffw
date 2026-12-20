@@ -17,9 +17,11 @@ from app.paths import DATA_DIR
 PROFILE_FILE = DATA_DIR / "profile.json"
 TEMPLATES_FILE = DATA_DIR / "templates.json"
 
+# v1.0.4: все базовые поля нового профиля пустые — номер сервера больше не
+# предзаполняется, игрок вводит его сам (placeholder подсказывает пример).
 DEFAULT_PROFILE: Dict[str, Any] = {
     "my_nick": "",
-    "server": "30",
+    "server": "",
     "fraction": "",
     "rank": "",
     "vk_link": "",
@@ -142,6 +144,19 @@ def load_profile() -> Dict[str, Any]:
                             profile["custom_tags"] = _clean_custom_tags(value)
                         elif isinstance(value, str):
                             profile[key] = value
+                    # v1.0.4: мягкий сброс старого дефолта — если в профиле только
+                    # предзаполненный сервером "30" и ничего больше не сохранено,
+                    # очищаем его, чтобы поле не выглядело заполненным при первом запуске.
+                    # Если игрок сохранял любые свои данные — всё остаётся без изменений.
+                    if (
+                        profile["server"] == "30"
+                        and not profile["my_nick"].strip()
+                        and not profile["fraction"].strip()
+                        and not profile["rank"].strip()
+                        and not profile["vk_link"].strip()
+                        and not profile["custom_tags"]
+                    ):
+                        profile["server"] = ""
                     return profile
         except (json.JSONDecodeError, OSError, ValueError):
             print("[templates] profile.json повреждён — восстанавливаю дефолтный профиль.")
