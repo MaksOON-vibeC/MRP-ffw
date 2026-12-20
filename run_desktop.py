@@ -2,8 +2,14 @@
 
 Логика:
 1. Если порт уже занят — приложение уже запущено, просто открываем браузер и выходим.
-2. Иначе запускаем Uvicorn в фоновом daemon-потоке, через 1.2 секунды открываем
-   браузер и создаём иконку в системном трее Windows (pystray).
+2. Иначе запускаем Uvicorn в фоновом daemon-потоке и открываем браузер только
+   после того, как порт реально начал принимать соединения (опрос до 15 секунд).
+3. Создаём иконку в системном трее Windows (pystray).
+
+В режиме PyInstaller --windowed у процесса нет консоли: sys.stdout/sys.stderr
+равны None, и логгер Uvicorn падает с ошибкой 'NoneType' object has no attribute
+'isatty'. Поэтому до импорта uvicorn/app.main потоки вывода перенаправляются
+в лог-файл APP_DIR/crash.log, а Uvicorn запускается с log_config=None.
 """
 
 from __future__ import annotations
@@ -14,6 +20,30 @@ import sys
 import threading
 import time
 import webbrowser
+
+
+def _ensure_console_streams() -> None:
+    """В windowed-режиме PyInstaller stdout/stderr равны None — перенаправляем их в лог.
+
+    Вызывается до импорта uvicorn и app.main, иначе логгер Uvicorn падает на
+    'NoneType' object has no attribute 'isatty'.
+    """
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        from app.paths import APP_DIR
+
+        log_path = APP_DIR / "crash.log"
+        log_file = open(log_path, "a", encoding="utf-8")  # noqa: SIM115 — файл живёт весь процесс
+        if sys.stdout is None:
+            sys.stdout = log_file
+        if sys.stderr is None:
+            sys.stderr = log_file
+    except Exception:  # noqa: BLE001 — заглушка не должна ломать запуск
+        pass
+
+
+_ensure_console_streams()
 
 
 def is_port_busy(host: str, port: int) -> bool:
@@ -91,17 +121,25 @@ def main() -> None:
     server_thread = threading.Thread(
         target=uvicorn.run,
         args=(app,),
-        kwargs={"host": "0.0.0.0", "port": port, "log_level": "warning"},
+        # log_config=None — не инициализировать консольные форматтеры логгера
+        # (в windowed-режиме без консоли это лишний источник падения).
+        kwargs={"host": "0.0.0.0", "port": port, "log_level": "warning", "log_config": None},
         daemon=True,
     )
     server_thread.start()
 
-    # Браузер открываем с задержкой, пока сервер поднимается.
-    def open_after_delay() -> None:
-        time.sleep(1.2)
-        open_browser(port)
+    # Браузер открываем только когда порт реально начал принимать соединения
+    # (опрос до 15 секунд с шагом 0.3 секунды вместо слепой задержки).
+    def open_when_ready() -> None:
+        deadline = time.monotonic() + 15.0
+        while time.monotonic() < deadline:
+            if is_port_busy("127.0.0.1", port):
+                open_browser(port)
+                return
+            time.sleep(0.3)
+        print(f"[run_desktop] Сервер не поднялся на порту {port} за 15 секунд — браузер не открыт.")
 
-    threading.Thread(target=open_after_delay, daemon=True).start()
+    threading.Thread(target=open_when_ready, daemon=True).start()
 
     # Иконка в системном трее (Windows). Меню: открыть браузер / выход.
     try:

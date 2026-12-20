@@ -1,6 +1,12 @@
 # HANDOFF: Текущий статус проекта
 
-- **Текущий этап:** ПРОЕКТ ЗАВЕРШЁН ✅ — Milestone 5 (автообновления через GitHub Releases + установщик Inno Setup) завершён 2026-12-20. Milestones 1–4.3 завершены ранее.
+- **Текущий этап:** v1.0.1 — патч запуска собранного .exe (2026-12-20). Milestones 1–5 завершены ранее.
+- **Что сделано (v1.0.1, патч 2026-12-20):**
+  - **Исправлено падение фонового сервера Uvicorn при запуске собранного `.exe` с флагом `--windowed`:** браузер открывался, но `127.0.0.1:8000` отвечал `ERR_CONNECTION_REFUSED`, потому что в windowed-режиме PyInstaller у процесса нет консоли (`sys.stdout`/`sys.stderr` равны `None`) и логгер Uvicorn падал с ошибкой `'NoneType' object has no attribute 'isatty'`.
+  - **`run_desktop.py` — заглушка потоков вывода:** в самом начале модуля (до импорта `uvicorn` и `app.main`) функция `_ensure_console_streams()` проверяет `sys.stdout is None` / `sys.stderr is None` и при необходимости перенаправляет их в лог-файл `APP_DIR / "crash.log"` (режим записи/добавления, UTF-8); ошибка открытия файла не ломает запуск.
+  - **`run_desktop.py` — `log_config=None`:** в kwargs `uvicorn.run(...)` добавлен `log_config: None`, чтобы Uvicorn не инициализировал консольные форматтеры логгера.
+  - **`run_desktop.py` — ожидание реального поднятия порта:** вместо слепой задержки `time.sleep(1.2)` поток `open_when_ready()` опрашивает `is_port_busy("127.0.0.1", port)` до 15 секунд с шагом 0.3 секунды и открывает браузер только когда порт начал принимать соединения; при таймауте браузер не открывается, в лог пишется сообщение.
+  - **Версии:** `APP_VERSION` в `app/version.py` → `"1.0.1"`, `MyAppVersion` в `installer.iss` → `"1.0.1"`.
 - **Что сделано (Milestone 5):**
   - **`app/version.py`:** `APP_VERSION = "1.0.0"`, `GITHUB_REPO = ""` (владелец вписывает `"username/repo"` перед релизом; при пустой строке проверка возвращает `{"update_available": false, "reason": "repo_not_set"}` без ошибок). Версия подтягивается и в `FastAPI(version=...)`.
   - **`app/services/updater.py`:** `check_for_updates()` — асинхронно (httpx, timeout 10 с) тянет `https://github.com/{repo}/releases/latest`, убирает префикс `v` из `tag_name`, сравнивает версии кортежами чисел (`1.0.10 > 1.0.9`), ищет среди `assets` файл `MatreshkaHelper.exe` и его `browser_download_url`; все сетевые ошибки нормализуются в `{"update_available": false, "reason": "network_error: ..."}`. `apply_update(download_url)` — только в frozen-режиме (иначе понятная ошибка); скачивает новый .exe в `APP_DIR/MatreshkaHelper.exe.new` потоково (64 КБ чанками, timeout 300 с), атомарно подменяет: текущий exe → `.old`, `.new` → имя текущего; при сбое переименования — откат; через 1 с в daemon-потоке `subprocess.Popen([sys.executable])` и `os._exit(0)`.
