@@ -25,6 +25,7 @@ from app.services.network import build_mobile_url, generate_qr_base64, get_local
 from app.services.templates import (
     load_profile,
     load_templates,
+    reorder_templates,
     save_profile,
     save_templates,
 )
@@ -657,6 +658,27 @@ async def api_save_template(payload: Dict[str, Any]) -> JSONResponse:
     except (RuntimeError, OSError) as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     return JSONResponse({"ok": True, "template": new_template})
+
+
+@app.put("/api/templates/reorder")
+async def api_reorder_templates(payload: Dict[str, Any]) -> JSONResponse:
+    """Пересортировка шаблонов (v1.2.2): сохраняет порядок id из запроса.
+
+    Тело: {"ids": ["id1", "id2", ...]}. Шаблоны вне списка остаются в конце.
+    """
+    raw_ids = payload.get("ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        raise HTTPException(status_code=400, detail="Поле ids должно быть непустым массивом строк")
+    ids: List[str] = []
+    for item in raw_ids:
+        if not isinstance(item, str) or not item.strip():
+            raise HTTPException(status_code=400, detail="ids должен содержать только непустые строки")
+        ids.append(item.strip())
+    try:
+        ordered = reorder_templates(ids)
+    except (RuntimeError, OSError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+    return JSONResponse({"ok": True, "templates": ordered})
 
 
 # ---------------------------------------------------------------------------

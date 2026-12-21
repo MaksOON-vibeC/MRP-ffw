@@ -1029,6 +1029,61 @@
         '{text:Название поля}', '{img:Название блока скринов}',
     ];
 
+    // v1.2.2: сортировка шаблонов — стрелки ↑/↓ и HTML5 Drag-and-Drop.
+    // Отдельный тип dataTransfer ('application/x-mrp-template') не конфликтует
+    // с перетаскиванием скриншотов из ленты в слоты {img:...}.
+    let dragTemplateId = null;
+
+    function syncTemplateDropdown() {
+        // Порядок в выпадающем списке «Заполнение отчета» синхронизируется
+        // сразу, без повторного запроса к серверу; текущий выбор сохраняется.
+        const prev = tplDD.getValue();
+        tplDD.setOptions(templates.map(t => ({ value: t.id, label: t.title })));
+        if (prev && templates.some(t => t.id === prev)) tplDD.setValue(prev);
+    }
+
+    async function persistTemplateOrder() {
+        try {
+            await fetchJSON('/api/templates/reorder', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: templates.map(t => t.id) }),
+            });
+        } catch (err) {
+            showToast('Не удалось сохранить порядок шаблонов: ' + err.message, 'error');
+        }
+    }
+
+    function moveTemplate(id, direction) {
+        const idx = templates.findIndex(t => t.id === id);
+        const target = idx + direction;
+        if (idx < 0 || target < 0 || target >= templates.length) return;
+        const [moved] = templates.splice(idx, 1);
+        templates.splice(target, 0, moved);
+        renderEditorList();
+        syncTemplateDropdown();
+        persistTemplateOrder();
+    }
+
+    function reorderTemplates(draggedId, targetId) {
+        const from = templates.findIndex(t => t.id === draggedId);
+        const to = templates.findIndex(t => t.id === targetId);
+        if (from < 0 || to < 0 || from === to) return;
+        const [moved] = templates.splice(from, 1);
+        templates.splice(to, 0, moved);
+        renderEditorList();
+        syncTemplateDropdown();
+        persistTemplateOrder();
+    }
+
+    function clearDragState() {
+        dragTemplateId = null;
+        els.tplList.querySelectorAll('.tpl-item').forEach(el => {
+            el.classList.remove('dragging');
+            el.classList.remove('drag-over');
+        });
+    }
+
     function renderEditorList() {
         els.tplList.innerHTML = '';
         if (templates.length === 0) {
@@ -1054,9 +1109,22 @@
             return;
         }
 
+        // v1.2.2: при активном поиске сортировка заблокирована — стрелки
+        // дизейблятся, перетаскивание отключено (подсказка в title).
+        const sortingBlocked = query.length > 0;
+        const sortHint = 'Сортировка доступна при пустом поиске';
+
         for (const tpl of visible) {
             const item = document.createElement('div');
             item.className = 'tpl-item';
+            if (!sortingBlocked) item.draggable = true;
+
+            // Ручка перетаскивания слева от названия.
+            const handle = document.createElement('span');
+            handle.className = 'tpl-drag-handle';
+            handle.textContent = '\u22EE\u22EE';
+            handle.title = sortingBlocked ? sortHint : 'Перетащите, чтобы изменить порядок';
+            item.appendChild(handle);
 
             const name = document.createElement('span');
             name.className = 'tpl-name';
@@ -1065,6 +1133,24 @@
 
             const actions = document.createElement('div');
             actions.className = 'tpl-actions';
+
+            // v1.2.2: компактные стрелки сортировки перед «Редактировать».
+            const idx = templates.findIndex(t => t.id === tpl.id);
+            const upBtn = document.createElement('button');
+            upBtn.className = 'mini-btn tpl-move-btn';
+            upBtn.type = 'button';
+            upBtn.textContent = '\u2191';
+            upBtn.disabled = sortingBlocked || idx <= 0;
+            upBtn.title = sortingBlocked ? sortHint : 'Поднять выше';
+            upBtn.addEventListener('click', () => moveTemplate(tpl.id, -1));
+
+            const downBtn = document.createElement('button');
+            downBtn.className = 'mini-btn tpl-move-btn';
+            downBtn.type = 'button';
+            downBtn.textContent = '\u2193';
+            downBtn.disabled = sortingBlocked || idx >= templates.length - 1;
+            downBtn.title = sortingBlocked ? sortHint : 'Опустить ниже';
+            downBtn.addEventListener('click', () => moveTemplate(tpl.id, 1));
 
             const editBtn = document.createElement('button');
             editBtn.className = 'mini-btn';
@@ -1078,9 +1164,38 @@
             delBtn.textContent = 'Удалить';
             delBtn.addEventListener('click', () => deleteTemplate(tpl.id, tpl.title));
 
+            actions.appendChild(upBtn);
+            actions.appendChild(downBtn);
             actions.appendChild(editBtn);
             actions.appendChild(delBtn);
             item.appendChild(actions);
+
+            if (!sortingBlocked) {
+                // HTML5 Drag-and-Drop со своим типом данных — не конфликтует
+                // с перетаскиванием скриншотов в слоты {img:...}.
+                item.addEventListener('dragstart', (e) => {
+                    dragTemplateId = tpl.id;
+                    e.dataTransfer.setData('application/x-mrp-template', tpl.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    item.classList.add('dragging');
+                });
+                item.addEventListener('dragover', (e) => {
+                    if (!dragTemplateId || dragTemplateId === tpl.id) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    item.classList.add('drag-over');
+                });
+                item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+                item.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    item.classList.remove('drag-over');
+                    const draggedId = e.dataTransfer.getData('application/x-mrp-template') || dragTemplateId;
+                    if (!draggedId || draggedId === tpl.id) return;
+                    reorderTemplates(draggedId, tpl.id);
+                });
+                item.addEventListener('dragend', clearDragState);
+            }
+
             els.tplList.appendChild(item);
         }
     }
