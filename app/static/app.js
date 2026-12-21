@@ -48,7 +48,7 @@
         previewToggle: document.getElementById('preview-toggle'),
         bbcodeOutput: document.getElementById('bbcode-output'),
         reportVisualPreview: document.getElementById('report-visual-preview'),
-        tplList: document.getElementById('tpl-list'),
+        tplList: document.getElementById('templates-list'),
         newTplBtn: document.getElementById('new-tpl-btn'),
         tplTitleInput: document.getElementById('tpl-title-input'),
         tplContent: document.getElementById('tpl-content'),
@@ -1078,9 +1078,10 @@
 
     function clearDragState() {
         dragTemplateId = null;
-        els.tplList.querySelectorAll('.tpl-item').forEach(el => {
+        els.tplList.querySelectorAll('.template-item').forEach(el => {
             el.classList.remove('dragging');
-            el.classList.remove('drag-over');
+            el.classList.remove('drag-over-top');
+            el.classList.remove('drag-over-bottom');
         });
     }
 
@@ -1116,7 +1117,9 @@
 
         for (const tpl of visible) {
             const item = document.createElement('div');
-            item.className = 'tpl-item';
+            item.className = 'template-item';
+            // v1.2.3: подсветка строки шаблона, который сейчас открыт в редакторе.
+            if (tpl.id === editingTemplateId) item.classList.add('editing');
             if (!sortingBlocked) item.draggable = true;
 
             // Ручка перетаскивания слева от названия.
@@ -1183,12 +1186,21 @@
                     if (!dragTemplateId || dragTemplateId === tpl.id) return;
                     e.preventDefault();
                     e.dataTransfer.dropEffect = 'move';
-                    item.classList.add('drag-over');
+                    // v1.2.3: индикатор позиции вставки — полоса сверху или снизу
+                    // строки-цели в зависимости от того, в какую половину наведено.
+                    const rect = item.getBoundingClientRect();
+                    const above = e.clientY < rect.top + rect.height / 2;
+                    item.classList.toggle('drag-over-top', above);
+                    item.classList.toggle('drag-over-bottom', !above);
                 });
-                item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+                item.addEventListener('dragleave', () => {
+                    item.classList.remove('drag-over-top');
+                    item.classList.remove('drag-over-bottom');
+                });
                 item.addEventListener('drop', (e) => {
                     e.preventDefault();
-                    item.classList.remove('drag-over');
+                    item.classList.remove('drag-over-top');
+                    item.classList.remove('drag-over-bottom');
                     const draggedId = e.dataTransfer.getData('application/x-mrp-template') || dragTemplateId;
                     if (!draggedId || draggedId === tpl.id) return;
                     reorderTemplates(draggedId, tpl.id);
@@ -1204,6 +1216,9 @@
         const tpl = templates.find(t => t.id === id);
         if (!tpl) return;
         editingTemplateId = id;
+        // v1.2.3: перерисовываем список, чтобы подсветка .editing сразу
+        // переключилась на новую строку.
+        renderEditorList();
         els.tplTitleInput.value = tpl.title;
         els.tplContent.value = tpl.body;
         resizeTemplateEditor();
@@ -1213,6 +1228,8 @@
 
     function startNewTemplate() {
         editingTemplateId = null;
+        // v1.2.3: подсветка редактируемого шаблона снимается.
+        renderEditorList();
         els.tplTitleInput.value = '';
         els.tplContent.value = '';
         resizeTemplateEditor();

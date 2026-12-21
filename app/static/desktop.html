@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Matreshka Helper — LAN Sync</title>
-    <link rel="stylesheet" href="/static/style.css">
+    <!-- v1.2.3: query-параметр версии — браузер не берёт старый кэш после автообновления. -->
+    <link rel="stylesheet" href="/static/style.css?v=1.2.3">
 </head>
 <body class="desktop">
 
@@ -194,7 +195,7 @@
                     <input type="text" class="input" id="template-search" placeholder="Поиск шаблона...">
                     <input type="file" id="import-tpl-input" accept=".json,application/json" hidden>
                 </div>
-                <div class="tpl-list" id="tpl-list"></div>
+                <div class="tpl-list" id="templates-list"></div>
 
                 <div class="editor-fields">
                     <input class="input" id="tpl-title-input" type="text" placeholder="Название шаблона">
@@ -236,6 +237,6 @@
     <!-- Toast-уведомления -->
     <div class="toast" id="toast" hidden></div>
 
-    <script src="/static/app.js"></script>
+    <script src="/static/app.js?v=1.2.3"></script>
 </body>
 </html>

@@ -59,9 +59,9 @@ def _clean_custom_tags(raw: Any) -> Dict[str, str]:
 DEFAULT_TEMPLATES: List[Dict[str, str]] = [
     {
         "id": "daily_report",
-        "title": "Ежедневный отчёт (норма СС)",
+        "title": "Ежедневный отчет старшего состава",
         "body": (
-            "[CENTER][B][COLOR=#E11D48]ЕЖЕДНЕВНЫЙ ОТЧЁТ (НОРМА СС)[/COLOR][/B][/CENTER]\n"
+            "[CENTER][B][COLOR=#E11D48]ЕЖЕДНЕВНЫЙ ОТЧЕТ СТАРШЕГО СОСТАВА[/COLOR][/B][/CENTER]\n"
             "\n"
             "[B]Игрок:[/B] {my_nick}\n"
             "[B]Фракция:[/B] {fraction}\n"
@@ -77,9 +77,9 @@ DEFAULT_TEMPLATES: List[Dict[str, str]] = [
     },
     {
         "id": "promo_report",
-        "title": "Отчёт на повышение",
+        "title": "Заявление на повышение",
         "body": (
-            "[CENTER][B][COLOR=#E11D48]ОТЧЁТ НА ПОВЫШЕНИЕ[/COLOR][/B][/CENTER]\n"
+            "[CENTER][B][COLOR=#E11D48]ЗАЯВЛЕНИЕ НА ПОВЫШЕНИЕ[/COLOR][/B][/CENTER]\n"
             "\n"
             "[B]Игрок:[/B] {my_nick}\n"
             "[B]Фракция:[/B] {fraction}\n"
@@ -100,9 +100,9 @@ DEFAULT_TEMPLATES: List[Dict[str, str]] = [
     },
     {
         "id": "complaint_member",
-        "title": "Жалоба на сотрудника фракции",
+        "title": "Жалоба на сотрудника",
         "body": (
-            "[CENTER][B][COLOR=#E11D48]ЖАЛОБА НА СОТРУДНИКА ФРАКЦИИ[/COLOR][/B][/CENTER]\n"
+            "[CENTER][B][COLOR=#E11D48]ЖАЛОБА НА СОТРУДНИКА[/COLOR][/B][/CENTER]\n"
             "\n"
             "[B]Игрок:[/B] {my_nick}\n"
             "[B]Ник нарушителя:[/B] {text:Ник нарушителя}\n"
@@ -152,6 +152,15 @@ DEFAULT_TEMPLATES: List[Dict[str, str]] = [
             "{img:Доказательства}"
         ),
     },
+]
+
+# v1.2.3: точные названия старого дефолтного набора из v1.0 — по ним
+# распознаём «нетронутые» дефолты и мягко обновляем их до нового набора.
+OLD_DEFAULT_TITLES = [
+    "Жалоба на игрока",
+    "Жалоба на администрацию",
+    "Отчет на повышение",
+    "Снятие выговора",
 ]
 
 _lock = threading.RLock()
@@ -261,6 +270,17 @@ def load_templates() -> List[Dict[str, str]]:
                         if tpl_id and title and isinstance(body, str):
                             templates.append({"id": tpl_id, "title": title, "body": body})
                     if templates:
+                        # v1.2.3: если на диске ровно старый дефолтный набор из
+                        # v1.0 (пользователь ничего не менял) — мягко заменяем его
+                        # на актуальные DEFAULT_TEMPLATES. Кастомные шаблоны
+                        # пользователя никогда не трогаются.
+                        if (
+                            len(templates) == 4
+                            and [t["title"] for t in templates] == OLD_DEFAULT_TITLES
+                        ):
+                            print("[templates] Найден старый дефолтный набор — обновляю до актуального (v1.2.3).")
+                            _write_json_atomic(TEMPLATES_FILE, [dict(t) for t in DEFAULT_TEMPLATES])
+                            return [dict(t) for t in DEFAULT_TEMPLATES]
                         # Мягкая миграция стандартных пресетов до Milestone 4.1.
                         changed = any(_migrate_template(t) for t in templates)
                         if changed:

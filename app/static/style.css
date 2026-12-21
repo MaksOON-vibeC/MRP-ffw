@@ -898,7 +898,7 @@ select.input {
     flex-direction: column;
     gap: 6px;
     margin-bottom: 12px;
-    max-height: 230px;
+    max-height: 220px;
     overflow-y: auto;
     scrollbar-width: none;
     background: #141418;
@@ -925,54 +925,71 @@ select.input {
     min-width: 150px;
 }
 
-/* v1.2.2: строка шаблона — аккуратная плашка внутри карточки списка;
-   при перетаскивании подсвечивается границей акцента, сам перетаскиваемый
-   элемент полупрозрачен. */
-.tpl-item {
+/* v1.2.3: строка шаблона — аккуратная плашка внутри карточки списка.
+   При перетаскивании сам элемент полупрозрачен, а строка-цель получает
+   индикатор позиции вставки (полоса сверху/снизу). Редактируемый шаблон
+   подсвечивается акцентом. */
+.template-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     background: #18181C;
     border: 1px solid #27272E;
     border-radius: 8px;
     font-size: 13px;
+    transition: border-color 0.15s, background-color 0.15s;
 }
 
-.tpl-item.dragging {
+.template-item.editing {
+    border-color: #E11D48;
+    background: rgba(225, 29, 72, 0.08);
+}
+
+.template-item.dragging {
     opacity: 0.55;
 }
 
-.tpl-item.drag-over {
-    border-color: #E11D48;
+.template-item.drag-over-top {
+    border-top: 2px solid #E11D48;
 }
 
-/* v1.2.2: ручка перетаскивания слева от названия шаблона. */
+.template-item.drag-over-bottom {
+    border-bottom: 2px solid #E11D48;
+}
+
+/* v1.2.3: ручка перетаскивания слева от названия шаблона. */
 .tpl-drag-handle {
     flex-shrink: 0;
     cursor: grab;
-    color: #52525B;
+    color: #71717A;
+    padding: 0 4px;
     font-size: 13px;
     line-height: 1;
     letter-spacing: -2px;
     user-select: none;
 }
 
-.tpl-item.dragging .tpl-drag-handle {
+.template-item.dragging .tpl-drag-handle {
     cursor: grabbing;
 }
 
-/* v1.2.2: компактные кнопки-стрелки сортировки ↑/↓ в блоке действий строки. */
+/* v1.2.3: кнопки-стрелки сортировки ↑/↓ в блоке действий строки. */
 .tpl-move-btn {
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    background: #121215;
+    border: 1px solid #27272E;
+    color: #A1A1AA;
+    border-radius: 6px;
+    padding: 4px 8px;
+    cursor: pointer;
     font-size: 13px;
     line-height: 1;
+}
+
+.tpl-move-btn:hover {
+    border-color: #E11D48;
+    color: #FFFFFF;
 }
 
 .tpl-move-btn:disabled {
@@ -980,10 +997,10 @@ select.input {
     cursor: default;
 }
 
-/* v1.1.3: название с ellipsis и flex: 1 — кнопка «Удалить» справа всегда
-   помещается целиком без обрезания (у .tpl-item gap: 8px, у .tpl-actions
+/* v1.1.3: название с ellipsis и flex: 1 — кнопки справа всегда
+   помещаются целиком без обрезания (у .template-item gap: 8px, у .tpl-actions
    flex-shrink: 0 уже заданы). */
-.tpl-item .tpl-name {
+.template-item .tpl-name {
     min-width: 0;
     flex: 1;
     overflow: hidden;
