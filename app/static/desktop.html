@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Matreshka Helper — LAN Sync</title>
     <!-- v1.2.3: query-параметр версии — браузер не берёт старый кэш после автообновления. -->
-    <link rel="stylesheet" href="/static/style.css?v=1.2.3">
+    <link rel="stylesheet" href="/static/style.css?v=1.2.4">
 </head>
 <body class="desktop">
 
@@ -199,6 +199,55 @@
 
                 <div class="editor-fields">
                     <input class="input" id="tpl-title-input" type="text" placeholder="Название шаблона">
+                    <!-- v1.2.4: панель BB-форматирования над полем тела шаблона -->
+                    <div id="bb-toolbar" class="bb-toolbar">
+                        <button type="button" class="bb-btn" data-bb-wrap="b" title="Жирный ([b])"><b>B</b></button>
+                        <button type="button" class="bb-btn" data-bb-wrap="i" title="Курсив ([i])"><i>I</i></button>
+                        <button type="button" class="bb-btn" data-bb-wrap="u" title="Подчёркнутый ([u])"><u>U</u></button>
+                        <button type="button" class="bb-btn" data-bb-wrap="s" title="Зачёркнутый ([s])"><s>S</s></button>
+                        <span class="bb-sep"></span>
+                        <div class="bb-dropdown-wrap">
+                            <button type="button" id="bb-color-btn" class="bb-btn" title="Цвет текста">A <span class="bb-color-bar"></span></button>
+                            <div id="bb-color-popover" class="bb-popover hidden">
+                                <button type="button" class="bb-color-swatch" data-bb-color="#E11D48" style="background: #E11D48;" title="#E11D48"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#EF4444" style="background: #EF4444;" title="#EF4444"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#F97316" style="background: #F97316;" title="#F97316"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#EAB308" style="background: #EAB308;" title="#EAB308"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#10B981" style="background: #10B981;" title="#10B981"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#06B6D4" style="background: #06B6D4;" title="#06B6D4"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#3B82F6" style="background: #3B82F6;" title="#3B82F6"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#8B5CF6" style="background: #8B5CF6;" title="#8B5CF6"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#EC4899" style="background: #EC4899;" title="#EC4899"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#FFFFFF" style="background: #FFFFFF;" title="#FFFFFF"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#A1A1AA" style="background: #A1A1AA;" title="#A1A1AA"></button>
+                                <button type="button" class="bb-color-swatch" data-bb-color="#71717A" style="background: #71717A;" title="#71717A"></button>
+                            </div>
+                        </div>
+                        <div class="bb-dropdown-wrap">
+                            <button type="button" id="bb-size-btn" class="bb-btn" title="Размер текста">Размер ▾</button>
+                            <div id="bb-size-popover" class="bb-popover bb-popover-list hidden">
+                                <button type="button" class="bb-popover-item" data-bb-size="10"><span>Мелкий</span><span>10</span></button>
+                                <button type="button" class="bb-popover-item" data-bb-size="12"><span>Обычный</span><span>12</span></button>
+                                <button type="button" class="bb-popover-item" data-bb-size="15"><span>Средний</span><span>15</span></button>
+                                <button type="button" class="bb-popover-item" data-bb-size="18"><span>Крупный</span><span>18</span></button>
+                                <button type="button" class="bb-popover-item" data-bb-size="22"><span>Заголовок</span><span>22</span></button>
+                            </div>
+                        </div>
+                        <span class="bb-sep"></span>
+                        <button type="button" class="bb-btn" data-bb-wrap="center" title="По центру ([center])">≡</button>
+                        <button type="button" class="bb-btn" data-bb-action="list" title="Маркированный список ([list])">• Список</button>
+                        <span class="bb-sep"></span>
+                        <button type="button" class="bb-btn" data-bb-action="url" title="Вставить ссылку ([url])">Ссылка</button>
+                        <button type="button" class="bb-btn" data-bb-action="img" title="Вставить картинку по URL ([img])">Картинка</button>
+                        <button type="button" class="bb-btn" data-bb-wrap="quote" title="Цитата ([quote])">Цитата</button>
+                        <button type="button" class="bb-btn" data-bb-action="spoiler" title="Спойлер ([spoiler])">Спойлер</button>
+                        <button type="button" class="bb-btn" data-bb-insert="[hr]" title="Горизонтальная линия">―</button>
+                        <span class="bb-sep"></span>
+                        <div class="bb-dropdown-wrap">
+                            <button type="button" id="bb-tags-btn" class="bb-btn bb-btn-accent" title="Вставить переменную шаблона">{ } Теги ▾</button>
+                            <div id="bb-tags-popover" class="bb-popover bb-popover-list hidden"></div>
+                        </div>
+                    </div>
                     <textarea class="input editor-body" id="tpl-content" rows="8" spellcheck="false"
                         placeholder="Тело BB-кода шаблона, например: 1. Ваш ник: {my_nick}&#10;{img:Доказательства}"></textarea>
                     <!-- v1.2.0: визуальный предпросмотр BB-кода шаблона -->
@@ -237,6 +286,6 @@
     <!-- Toast-уведомления -->
     <div class="toast" id="toast" hidden></div>
 
-    <script src="/static/app.js?v=1.2.3"></script>
+    <script src="/static/app.js?v=1.2.4"></script>
 </body>
 </html>

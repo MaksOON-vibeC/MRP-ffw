@@ -814,6 +814,9 @@
             body = body.replace(/\{fraction_rank\}/g, fractionRank);
             body = body.replace(/\{fraction\}/g, profile.fraction);
             body = body.replace(/\{rank\}/g, profile.rank);
+            // v1.2.4: псевдонимы тегов тулбара — только фракция / только ранг.
+            body = body.replace(/\{my_fraction\}/g, profile.fraction);
+            body = body.replace(/\{my_rank\}/g, profile.rank);
             body = body.replace(/\{vk\}/g, profile.vk_link);
             body = body.replace(/\{date\}/g, formatDate(new Date()));
 
@@ -940,7 +943,9 @@
                 .replace(/\[list\]([\s\S]*?)\[\/list\]/gi, (match, inner) => {
                     return '<ul>' + inner.replace(/\[\*\]/gi, '<li>$1</li>') + '</ul>';
                 })
-                .replace(/\[\*\]([^\n]*)/gi, '<li>$1</li>');
+                .replace(/\[\*\]([^\n]*)/gi, '<li>$1</li>')
+                // v1.2.4: горизонтальная линия.
+                .replace(/\[hr\]/gi, '<hr class="bb-hr">');
             if (html === before) break;
         }
 
@@ -987,6 +992,9 @@
         text = text.split('{fraction_rank}').join(fractionRank || '[Фракция | Ранг]');
         text = text.split('{fraction}').join(fraction || '[Фракция]');
         text = text.split('{rank}').join(rank || '[Ранг]');
+        // v1.2.4: псевдонимы тегов тулбара в предпросмотре шаблона.
+        text = text.split('{my_fraction}').join(fraction || '[Фракция]');
+        text = text.split('{my_rank}').join(rank || '[Ранг]');
         text = text.split('{vk}').join(vk || '[Ссылка ВК]');
         text = text.split('{date}').join(formatDate(new Date()));
 
@@ -1292,6 +1300,229 @@
         resizeTemplateEditor();
         updateTemplatePreview();
     }
+
+    /* ---------- BB-тулбар редактора шаблонов (v1.2.4) ---------- */
+
+    const bbToolbar = document.getElementById('bb-toolbar');
+    const bbColorBtn = document.getElementById('bb-color-btn');
+    const bbColorPopover = document.getElementById('bb-color-popover');
+    const bbSizeBtn = document.getElementById('bb-size-btn');
+    const bbSizePopover = document.getElementById('bb-size-popover');
+    const bbTagsBtn = document.getElementById('bb-tags-btn');
+    const bbTagsPopover = document.getElementById('bb-tags-popover');
+
+    // Обёртывает выделение BB-тегами; при пустом выделении вставляет плейсхолдер
+    // и выделяет его, чтобы пользователь сразу мог напечатать замену.
+    function wrapSelection(openTag, closeTag, placeholder) {
+        const ta = els.tplContent;
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        const inner = ta.value.slice(start, end) || placeholder;
+        ta.value = ta.value.slice(0, start) + openTag + inner + closeTag + ta.value.slice(end);
+        ta.focus();
+        ta.selectionStart = start + openTag.length;
+        ta.selectionEnd = start + openTag.length + inner.length;
+        // Событие input обновляет живой предпросмотр и auto-grow высоты поля.
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    // Вставляет текст в позицию курсора (кнопки data-bb-insert).
+    function insertBBText(text) {
+        const ta = els.tplContent;
+        const pos = ta.selectionStart;
+        ta.value = ta.value.slice(0, pos) + text + ta.value.slice(pos);
+        ta.focus();
+        ta.selectionStart = ta.selectionEnd = pos + text.length;
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function closeAllBBPopovers() {
+        bbColorPopover.classList.add('hidden');
+        bbSizePopover.classList.add('hidden');
+        bbTagsPopover.classList.add('hidden');
+    }
+
+    // Открывает один поповер, закрывая остальные (повторный клик — закрывает).
+    function toggleBBPopover(popover) {
+        const wasHidden = popover.classList.contains('hidden');
+        closeAllBBPopovers();
+        if (wasHidden) popover.classList.remove('hidden');
+    }
+
+    // Теги для меню «{ } Теги ▾»: код, короткая подпись и полная подсказка.
+    const BB_TAG_HINTS = [
+        { tag: '{my_nick}', label: 'Никнейм', title: 'Подставит ваш игровой никнейм из блока «Автоподстановка»' },
+        { tag: '{fraction_rank}', label: 'Фракция | Ранг', title: 'Подставит вашу фракцию и звание/ранг (например: МВД | Капитан)' },
+        { tag: '{my_fraction}', label: 'Фракция', title: 'Подставит только название вашей фракции' },
+        { tag: '{my_rank}', label: 'Ранг', title: 'Подставит только вашу должность / ранг' },
+        { tag: '{date}', label: 'Дата', title: 'Подставит текущую дату в формате ДД.ММ.ГГГГ' },
+        { tag: '{text:Название поля}', label: 'Текстовое поле', title: 'Создаст текстовое поле для ручного ввода при заполнении отчёта' },
+        { tag: '{img:Название слота}', label: 'Слот скриншота', title: 'Создаст слот для перетаскивания скриншота из ленты справа' },
+    ];
+
+    // Вставляет тег в позицию курсора; у {text:...}/{img:...} выделяет название
+    // после двоеточия, чтобы поле можно было сразу переименовать.
+    function insertBBTagSmart(tag) {
+        const ta = els.tplContent;
+        const pos = ta.selectionStart;
+        ta.value = ta.value.slice(0, pos) + tag + ta.value.slice(pos);
+        ta.focus();
+        const m = /^\{(text|img):([^}]*)\}$/.exec(tag);
+        if (m && m[2]) {
+            ta.selectionStart = pos + m[1].length + 2;
+            ta.selectionEnd = pos + tag.length - 1;
+        } else {
+            ta.selectionStart = ta.selectionEnd = pos + tag.length;
+        }
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    // Формирует меню тегов при каждом открытии: системные теги + кастомные
+    // из блока «Автоподстановка» (живое состояние полей профиля).
+    function renderBBTagsPopover() {
+        bbTagsPopover.innerHTML = '';
+        const items = BB_TAG_HINTS.slice();
+        for (const row of els.customTagsList.querySelectorAll('.custom-tag-row')) {
+            const nameInput = row.querySelector('input[placeholder="имя_тега"]');
+            if (!nameInput) continue;
+            const key = normalizeTagKey(nameInput.value);
+            if (!key || RESERVED_TAG_NAMES.includes(key)) continue;
+            const valueInput = row.querySelector('input[placeholder="Значение для автоподстановки"]');
+            const value = valueInput ? valueInput.value.trim() : '';
+            items.push({
+                tag: '{' + key + '}',
+                label: value || key,
+                title: 'Кастомный тег из профиля → подставит: ' + (value || '(пусто)'),
+            });
+        }
+        for (const item of items) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'bb-popover-item';
+            btn.title = item.title;
+            const code = document.createElement('span');
+            code.textContent = item.tag;
+            const hint = document.createElement('span');
+            hint.style.color = '#71717A';
+            hint.textContent = item.label;
+            btn.appendChild(code);
+            btn.appendChild(hint);
+            btn.addEventListener('click', () => {
+                insertBBTagSmart(item.tag);
+                closeAllBBPopovers();
+            });
+            bbTagsPopover.appendChild(btn);
+        }
+    }
+
+    function initBBToolbar() {
+        if (!bbToolbar) return;
+
+        bbToolbar.addEventListener('click', (e) => {
+            const btn = e.target.closest('.bb-btn, .bb-color-swatch, .bb-popover-item');
+            if (!btn) return;
+
+            // Клик по образцу цвета: обёртка в [color=...], полоска кнопки краснеет.
+            if (btn.dataset.bbColor) {
+                wrapSelection('[color=' + btn.dataset.bbColor + ']', '[/color]', 'текст');
+                const bar = bbColorBtn.querySelector('.bb-color-bar');
+                if (bar) bar.style.background = btn.dataset.bbColor;
+                closeAllBBPopovers();
+                return;
+            }
+            // Клик по размеру: обёртка в [size=N].
+            if (btn.dataset.bbSize) {
+                wrapSelection('[size=' + btn.dataset.bbSize + ']', '[/size]', 'текст');
+                closeAllBBPopovers();
+                return;
+            }
+
+            if (btn === bbColorBtn) { toggleBBPopover(bbColorPopover); return; }
+            if (btn === bbSizeBtn) { toggleBBPopover(bbSizePopover); return; }
+            if (btn === bbTagsBtn) {
+                const wasHidden = bbTagsPopover.classList.contains('hidden');
+                closeAllBBPopovers();
+                if (wasHidden) {
+                    renderBBTagsPopover();
+                    bbTagsPopover.classList.remove('hidden');
+                }
+                return;
+            }
+
+            // Обёртки форматирования: [b], [i], [u], [s], [center], [quote].
+            if (btn.dataset.bbWrap) {
+                const tag = btn.dataset.bbWrap;
+                wrapSelection('[' + tag + ']', '[/' + tag + ']', 'текст');
+                return;
+            }
+            // Простая вставка: [hr] и подобные.
+            if (btn.dataset.bbInsert) {
+                insertBBText('\n' + btn.dataset.bbInsert + '\n');
+                return;
+            }
+
+            // Действия: список, ссылка, картинка, спойлер.
+            const action = btn.dataset.bbAction;
+            if (action === 'list') {
+                const ta = els.tplContent;
+                const start = ta.selectionStart;
+                const end = ta.selectionEnd;
+                const selected = ta.value.slice(start, end);
+                if (selected && /\n/.test(selected.trim())) {
+                    // Выделено несколько строк — каждая непустая строка в [*].
+                    const lines = selected.split('\n').map((l) => l.trim()).filter(Boolean);
+                    const block = '[list]\n' + lines.map((l) => '[*]' + l).join('\n') + '\n[/list]';
+                    ta.value = ta.value.slice(0, start) + block + ta.value.slice(end);
+                    ta.focus();
+                    ta.selectionStart = start;
+                    ta.selectionEnd = start + block.length;
+                    ta.dispatchEvent(new Event('input', { bubbles: true }));
+                } else {
+                    insertBBText('[list]\n[*]Пункт 1\n[*]Пункт 2\n[/list]');
+                }
+                return;
+            }
+            if (action === 'url') {
+                // Обёртка в [url=...]; адрес выделяется для быстрой вставки.
+                const ta = els.tplContent;
+                const start = ta.selectionStart;
+                const end = ta.selectionEnd;
+                const inner = ta.value.slice(start, end) || 'текст ссылки';
+                const url = 'https://example.com';
+                const open = '[url=' + url + ']';
+                ta.value = ta.value.slice(0, start) + open + inner + '[/url]' + ta.value.slice(end);
+                ta.focus();
+                ta.selectionStart = start + open.length;
+                ta.selectionEnd = start + open.length + url.length;
+                ta.dispatchEvent(new Event('input', { bubbles: true }));
+                return;
+            }
+            if (action === 'img') {
+                wrapSelection('[img]', '[/img]', 'https://example.com');
+                return;
+            }
+            if (action === 'spoiler') {
+                wrapSelection('[spoiler="Спойлер"]', '[/spoiler]', 'текст');
+                return;
+            }
+        });
+
+        // Клик вне выпадающих обёрток закрывает все открытые поповеры.
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.bb-dropdown-wrap')) closeAllBBPopovers();
+        });
+
+        // Горячие клавиши в #tpl-content: Ctrl+B / Ctrl+I / Ctrl+U.
+        els.tplContent.addEventListener('keydown', (e) => {
+            if (!e.ctrlKey || e.altKey || e.metaKey) return;
+            const key = e.key.toLowerCase();
+            if (key === 'b') { e.preventDefault(); wrapSelection('[b]', '[/b]', 'текст'); }
+            else if (key === 'i') { e.preventDefault(); wrapSelection('[i]', '[/i]', 'текст'); }
+            else if (key === 'u') { e.preventDefault(); wrapSelection('[u]', '[/u]', 'текст'); }
+        });
+    }
+
+    initBBToolbar();
 
     /* ---------- Экспорт/импорт шаблонов в JSON (Milestone 4.2) ---------- */
 

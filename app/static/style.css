@@ -1047,6 +1047,138 @@ select.input {
 
 #tpl-content {
     min-height: 260px;
+    /* v1.2.4: тулбар и поле тела шаблона — единый блок редактора */
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+/* ---------- v1.2.4: панель BB-форматирования (тулбар как на форуме) ---------- */
+
+/* Утилита скрытия для поповеров тулбара (JS переключает класс .hidden). */
+.hidden {
+    display: none !important;
+}
+.bb-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    background: #141418;
+    border: 1px solid #27272E;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    padding: 6px 8px;
+}
+
+.bb-btn {
+    background: #18181C;
+    border: 1px solid #27272E;
+    color: #E4E4E7;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.bb-btn:hover {
+    border-color: #E11D48;
+    background: #222228;
+    color: #FFFFFF;
+}
+
+.bb-btn-accent {
+    border-color: rgba(225, 29, 72, 0.5);
+    color: #FDA4AF;
+}
+
+.bb-color-bar {
+    display: inline-block;
+    width: 12px;
+    height: 3px;
+    background: #E11D48;
+    border-radius: 2px;
+}
+
+.bb-sep {
+    width: 1px;
+    height: 18px;
+    background: #27272E;
+    margin: 0 2px;
+}
+
+.bb-dropdown-wrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.bb-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 80;
+    background: #18181C;
+    border: 1px solid #27272E;
+    border-radius: 8px;
+    padding: 8px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
+}
+
+#bb-color-popover:not(.hidden) {
+    display: grid;
+    grid-template-columns: repeat(6, 22px);
+    gap: 6px;
+}
+
+.bb-color-swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    cursor: pointer;
+}
+
+.bb-color-swatch:hover {
+    transform: scale(1.12);
+    border-color: #FFFFFF;
+}
+
+.bb-popover-list:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 190px;
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.bb-popover-item {
+    background: transparent;
+    border: none;
+    color: #E4E4E7;
+    text-align: left;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.bb-popover-item:hover {
+    background: #27272E;
+    color: #FFFFFF;
+}
+
+/* v1.2.4: горизонтальная линия в визуальном предпросмотре BB-кода. */
+.bb-hr {
+    border: none;
+    border-top: 1px solid #27272E;
+    margin: 8px 0;
 }
 
 /* v1.2.0: блок визуального предпросмотра шаблона под полем текста. */

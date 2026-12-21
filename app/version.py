@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 # Текущая версия приложения (сравнение с тегом релиза вида v1.0.1).
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.2.4"
 
 # GitHub-репозиторий с релизами: "username/repo". Пустая строка — проверка отключена.
 GITHUB_REPO = "MaksOON-vibeC/MRP-ffw"

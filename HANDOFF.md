@@ -1,6 +1,6 @@
 # HANDOFF: Текущий статус проекта
 
-- **Версия:** v1.2.3 | Ветка: `main` | Репозиторий: `MaksOON-vibeC/MRP-ffw`
+- **Версия:** v1.2.4 | Ветка: `main` | Репозиторий: `MaksOON-vibeC/MRP-ffw`
 - **Дата:** 2026-12-21
 
 ## Стек и инструменты
@@ -17,8 +17,13 @@
 - Автообновление через GitHub Releases API; перезапуск .exe с флагом `--no-browser`; при занятом порту старый инстанс убивается по проверке `/api/version` + имени процесса, поднимается новый.
 - Автоочистка `uploads/` по TTL с переключателем «Не удалять» (`auto_delete_disabled` в настройках, Pydantic-модель `POST /api/settings`).
 
+## Новое в v1.2.4
+- BB-тулбар `#bb-toolbar` над полем шаблона: обёртки [b]/[i]/[u]/[s]/[center]/[quote], палитра 12 цветов, размеры 10–22, список/ссылка/картинка/спойлер/[hr]; горячие клавиши Ctrl+B/I/U; после правок — событие `input` (живое превью + auto-grow).
+- Меню «{ } Теги ▾»: системные и кастомные теги профиля с подсказками при наведении (`title`); у `{text:...}`/`{img:...}` выделяется название поля для переименования.
+- `[hr]` рендерится в `<hr class="bb-hr">`; псевдонимы `{my_fraction}`/`{my_rank}` в сборке отчёта и превью; `?v=1.2.4` у статики против кэша.
+
 ## Новое в v1.2.3
-- Подсветка редактируемого шаблона (`.editing`) и индикаторы перетаскивания top/bottom; `?v=1.2.3` у статики против кэша.
+- Подсветка редактируемого шаблона (`.editing`) и индикаторы перетаскивания top/bottom.
 - Мягкая миграция: нетронутый дефолтный набор из v1.0 (4 шаблона) заменяется актуальным; кастомные шаблоны не трогаются.
 
 ## Новое в v1.2.2
@@ -26,20 +31,15 @@
 - Карточка-окно списка шаблонов (`#141418`, max-height 220px) и стартовый набор из 5 пресетов Matreshka RP в BB-оформлении; пользовательский `data/templates.json` не перезаписывается.
 
 ## Новое в v1.2.0
-- Флаг `--no-browser` в `run_desktop.py`; updater перезапускает .exe без открытия браузера.
-- Настройка «Не удалять»: чекбокс в шторке, блокировка степпера TTL, отключение автоочистки.
-- Визуальный предпросмотр BB-кода: парсер `renderBBCodePreview` ([b]/[i]/[u]/[s]/[color]/[size]/[font]/[center]/[url]/[img]/[quote]/[spoiler]/[list]) с экранированием и безопасными URL; режимы «BB-код»/«Предпросмотр» в отчёте и живое превью шаблона.
-- Поиск по шаблонам (`#template-search`), панель действий над списком; auto-grow `#tpl-content` без прыжка скролла; анимация заезда шторки под шапку с приклеенной пилюлей.
+- Флаг `--no-browser`; настройка «Не удалять» (блокировка автоочистки).
+- Визуальный предпросмотр BB-кода: парсер `renderBBCodePreview` с экранированием и безопасными URL; режимы «BB-код»/«Предпросмотр»; поиск по шаблонам; auto-grow `#tpl-content`.
 
 ## Шпаргалка сборки
 ```bat
 cmd /c release.bat "Краткое описание изменений"   :: полный релиз: сборка + git push + GitHub Release
-.venv\Scripts\pyinstaller.exe --noconfirm --onefile --windowed --name MatreshkaHelper --add-data "app/static;app/static" run_desktop.py
-"C:\Program Files\Inno Setup 7\ISCC.exe" installer.iss
 ```
+PyInstaller: `.venv\Scripts\pyinstaller.exe --noconfirm --onefile --windowed --name MatreshkaHelper --add-data "app/static;app/static" run_desktop.py`; ISCC: `"C:\Program Files\Inno Setup 7\ISCC.exe" installer.iss`
 
 ## Правила (см. AGENT_RULES.md)
-- Перед патчем прочитать `PROJECT_MAP.md` и этот файл; пути к файлам — только через `app/paths.py`.
-- Версию синхронизировать: `APP_VERSION` в `app/version.py` + `MyAppVersion` в `installer.iss`.
-- Проверка синтаксиса: `.venv\Scripts\python.exe -m py_compile <файл>`, `node --check <файл>`.
-- Не оставлять TODO/FIXME/заглушки; запуск из исходников — `python run_desktop.py`.
+- Перед патчем прочитать `PROJECT_MAP.md` и этот файл; пути — только через `app/paths.py`; версию синхронизировать в `version.py` + `installer.iss`.
+- Проверка синтаксиса: `.venv\Scripts\python.exe -m py_compile <файл>`, `node --check <файл>`; без TODO/FIXME/заглушек; запуск из исходников — `python run_desktop.py`.
