@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Matreshka Helper — LAN Sync</title>
     <!-- v1.2.3: query-параметр версии — браузер не берёт старый кэш после автообновления. -->
-    <link rel="stylesheet" href="/static/style.css?v=1.2.4">
+    <link rel="stylesheet" href="/static/style.css?v=1.2.5">
 </head>
 <body class="desktop">
 
@@ -209,18 +209,47 @@
                         <div class="bb-dropdown-wrap">
                             <button type="button" id="bb-color-btn" class="bb-btn" title="Цвет текста">A <span class="bb-color-bar"></span></button>
                             <div id="bb-color-popover" class="bb-popover hidden">
-                                <button type="button" class="bb-color-swatch" data-bb-color="#E11D48" style="background: #E11D48;" title="#E11D48"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#EF4444" style="background: #EF4444;" title="#EF4444"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#F97316" style="background: #F97316;" title="#F97316"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#EAB308" style="background: #EAB308;" title="#EAB308"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#10B981" style="background: #10B981;" title="#10B981"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#06B6D4" style="background: #06B6D4;" title="#06B6D4"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#3B82F6" style="background: #3B82F6;" title="#3B82F6"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#8B5CF6" style="background: #8B5CF6;" title="#8B5CF6"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#EC4899" style="background: #EC4899;" title="#EC4899"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#FFFFFF" style="background: #FFFFFF;" title="#FFFFFF"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#A1A1AA" style="background: #A1A1AA;" title="#A1A1AA"></button>
-                                <button type="button" class="bb-color-swatch" data-bb-color="#71717A" style="background: #71717A;" title="#71717A"></button>
+                                <div class="bb-color-grid">
+                                    <!-- Ряд 1 -->
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#61BD6D" style="background:#61BD6D;" title="#61BD6D"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#1ABC9C" style="background:#1ABC9C;" title="#1ABC9C"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#54ACD2" style="background:#54ACD2;" title="#54ACD2"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#2C82C9" style="background:#2C82C9;" title="#2C82C9"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#9365B8" style="background:#9365B8;" title="#9365B8"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#475577" style="background:#475577;" title="#475577"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#CCCCCC" style="background:#CCCCCC;" title="#CCCCCC"></button>
+                                    <!-- Ряд 2 -->
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#41A85F" style="background:#41A85F;" title="#41A85F"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#00A885" style="background:#00A885;" title="#00A885"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#3D8EB9" style="background:#3D8EB9;" title="#3D8EB9"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#2969B0" style="background:#2969B0;" title="#2969B0"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#553982" style="background:#553982;" title="#553982"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#28324E" style="background:#28324E;" title="#28324E"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#000000" style="background:#000000;" title="#000000"></button>
+                                    <!-- Ряд 3 -->
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#F7DA64" style="background:#F7DA64;" title="#F7DA64"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#FBA026" style="background:#FBA026;" title="#FBA026"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#EB6B56" style="background:#EB6B56;" title="#EB6B56"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#E25041" style="background:#E25041;" title="#E25041"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#A38F84" style="background:#A38F84;" title="#A38F84"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#EFEFEF" style="background:#EFEFEF;" title="#EFEFEF"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#FFFFFF" style="background:#FFFFFF;" title="#FFFFFF"></button>
+                                    <!-- Ряд 4 -->
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#FAC51C" style="background:#FAC51C;" title="#FAC51C"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#F37934" style="background:#F37934;" title="#F37934"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#D14841" style="background:#D14841;" title="#D14841"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#B8312F" style="background:#B8312F;" title="#B8312F"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#7C706B" style="background:#7C706B;" title="#7C706B"></button>
+                                    <button type="button" class="bb-color-swatch" data-bb-color="#D1D5D8" style="background:#D1D5D8;" title="#D1D5D8"></button>
+                                    <button type="button" id="bb-color-clear" class="bb-color-clear" title="Убрать цвет ([color])">⌫</button>
+                                </div>
+                                <div class="bb-hex-section">
+                                    <label for="bb-hex-input" class="bb-hex-label">HEX Color</label>
+                                    <div class="bb-hex-row">
+                                        <input type="text" id="bb-hex-input" class="bb-hex-input" placeholder="#E11D48" maxlength="7">
+                                        <button type="button" id="bb-hex-ok" class="bb-hex-ok">OK</button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                         <div class="bb-dropdown-wrap">
@@ -286,6 +315,6 @@
     <!-- Toast-уведомления -->
     <div class="toast" id="toast" hidden></div>
 
-    <script src="/static/app.js?v=1.2.4"></script>
+    <script src="/static/app.js?v=1.2.5"></script>
 </body>
 </html>

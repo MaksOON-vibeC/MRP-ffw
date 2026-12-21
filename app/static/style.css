@@ -1127,23 +1127,109 @@ select.input {
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
 }
 
+/* v1.2.5: палитра цветов в стиле XenForo — бесшовная сетка 7×4 + HEX-ввод. */
+#bb-color-popover {
+    width: 224px;
+    padding: 10px;
+    background: #18181C;
+    border: 1px solid #27272E;
+    border-radius: 10px;
+}
+
 #bb-color-popover:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.bb-color-grid {
     display: grid;
-    grid-template-columns: repeat(6, 22px);
-    gap: 6px;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 0;
+    border-radius: 4px;
+    overflow: hidden;
 }
 
 .bb-color-swatch {
-    width: 22px;
-    height: 22px;
-    border-radius: 5px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border: none;
+    border-radius: 0;
     cursor: pointer;
+    transition: transform 0.1s;
 }
 
 .bb-color-swatch:hover {
-    transform: scale(1.12);
-    border-color: #FFFFFF;
+    transform: scale(1.15);
+    z-index: 2;
+    box-shadow: 0 0 0 1.5px #FFFFFF;
+}
+
+.bb-color-clear {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: #121215;
+    border: none;
+    color: #E4E4E7;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.bb-color-clear:hover {
+    background: #27272E;
+    color: #FFFFFF;
+}
+
+.bb-hex-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.bb-hex-label {
+    font-size: 11px;
+    color: #A1A1AA;
+}
+
+.bb-hex-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.bb-hex-input {
+    flex: 1;
+    min-width: 0;
+    background: #121215;
+    border: 1px solid #27272E;
+    border-radius: 6px;
+    color: #FFFFFF;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-family: monospace;
+}
+
+.bb-hex-input:focus {
+    outline: none;
+    border-color: #E11D48;
+}
+
+.bb-hex-ok {
+    background: #E11D48;
+    border: none;
+    color: #FFFFFF;
+    font-weight: 600;
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.bb-hex-ok:hover {
+    background: #BE123C;
 }
 
 .bb-popover-list:not(.hidden) {

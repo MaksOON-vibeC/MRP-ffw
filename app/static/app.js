@@ -1310,15 +1310,42 @@
     const bbSizePopover = document.getElementById('bb-size-popover');
     const bbTagsBtn = document.getElementById('bb-tags-btn');
     const bbTagsPopover = document.getElementById('bb-tags-popover');
+    const bbHexInput = document.getElementById('bb-hex-input');
 
-    // Обёртывает выделение BB-тегами; при пустом выделении вставляет плейсхолдер
-    // и выделяет его, чтобы пользователь сразу мог напечатать замену.
+    // v1.2.5: переключатель форматирования (toggle) — если теги уже стоят,
+    // снимает их; иначе оборачивает выделение (или вставляет плейсхолдер).
     function wrapSelection(openTag, closeTag, placeholder) {
         const ta = els.tplContent;
+        const val = ta.value;
         const start = ta.selectionStart;
         const end = ta.selectionEnd;
-        const inner = ta.value.slice(start, end) || placeholder;
-        ta.value = ta.value.slice(0, start) + openTag + inner + closeTag + ta.value.slice(end);
+        const selected = val.slice(start, end);
+
+        // Случай A: теги стоят прямо снаружи выделения — удаляем их.
+        if (val.slice(0, start).endsWith(openTag) && val.slice(end).startsWith(closeTag)) {
+            ta.value = val.slice(0, start - openTag.length) + selected + val.slice(end + closeTag.length);
+            ta.focus();
+            ta.selectionStart = start - openTag.length;
+            ta.selectionEnd = end - openTag.length;
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            return;
+        }
+
+        // Случай B: теги попали внутрь выделения — раскрываем до внутреннего текста.
+        if (selected.startsWith(openTag) && selected.endsWith(closeTag)
+            && selected.length >= openTag.length + closeTag.length) {
+            const inner = selected.slice(openTag.length, selected.length - closeTag.length);
+            ta.value = val.slice(0, start) + inner + val.slice(end);
+            ta.focus();
+            ta.selectionStart = start;
+            ta.selectionEnd = start + inner.length;
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            return;
+        }
+
+        // Случай C: форматирования нет — оборачиваем или вставляем плейсхолдер.
+        const inner = selected || placeholder;
+        ta.value = val.slice(0, start) + openTag + inner + closeTag + val.slice(end);
         ta.focus();
         ta.selectionStart = start + openTag.length;
         ta.selectionEnd = start + openTag.length + inner.length;
@@ -1347,6 +1374,95 @@
         const wasHidden = popover.classList.contains('hidden');
         closeAllBBPopovers();
         if (wasHidden) popover.classList.remove('hidden');
+    }
+
+    // v1.2.5: умное применение цвета — существующий [color=...] заменяется,
+    // а не вкладывается повторно.
+    function applyColorTag(rawHex) {
+        let hex = String(rawHex || '').trim();
+        if (hex && !hex.startsWith('#')) hex = '#' + hex;
+        if (!/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(hex)) {
+            // Неверный формат — подсвечиваем рамку ввода красным.
+            bbHexInput.style.borderColor = '#EF4444';
+            return;
+        }
+        bbHexInput.style.borderColor = '';
+
+        const ta = els.tplContent;
+        const val = ta.value;
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        const selected = val.slice(start, end);
+        const openTag = '[color=' + hex + ']';
+        const closeTag = '[/color]';
+
+        if (val.slice(0, start).match(/\[color=[^\]]+\]$/i) && val.slice(end).startsWith(closeTag)) {
+            // Случай A: теги снаружи выделения — меняем старый цвет на новый.
+            const openLen = val.slice(0, start).match(/\[color=[^\]]+\]$/i)[0].length;
+            ta.value = val.slice(0, start - openLen) + openTag + selected + closeTag + val.slice(end + closeTag.length);
+            ta.focus();
+            ta.selectionStart = start - openLen + openTag.length;
+            ta.selectionEnd = end - openLen + openTag.length;
+        } else if (selected.match(/^\[color=[^\]]+\]/i) && selected.endsWith(closeTag)) {
+            // Случай B: теги внутри выделения — меняем старый цвет на новый.
+            const inner = selected.replace(/^\[color=[^\]]+\]/i, '');
+            ta.value = val.slice(0, start) + openTag + inner + closeTag + val.slice(end);
+            ta.focus();
+            ta.selectionStart = start + openTag.length;
+            ta.selectionEnd = start + openTag.length + inner.length;
+        } else {
+            // Случай C: оборачиваем как обычно.
+            const text = selected || 'текст';
+            ta.value = val.slice(0, start) + openTag + text + closeTag + val.slice(end);
+            ta.focus();
+            ta.selectionStart = start + openTag.length;
+            ta.selectionEnd = start + openTag.length + text.length;
+        }
+
+        const bar = bbColorBtn.querySelector('.bb-color-bar');
+        if (bar) bar.style.background = hex;
+        bbHexInput.value = hex;
+        closeAllBBPopovers();
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    // v1.2.5: снимает оборачивающие [color=...] и [/color] (снаружи или внутри
+    // выделения), оставляя чистый текст выделенным.
+    function clearColorTag() {
+        const ta = els.tplContent;
+        const val = ta.value;
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        const selected = val.slice(start, end);
+
+        if (val.slice(0, start).match(/\[color=[^\]]+\]$/i) && /^\/color\]/i.test(val.slice(end))) {
+            // Случай A: теги снаружи выделения — удаляем.
+            const openLen = val.slice(0, start).match(/\[color=[^\]]+\]$/i)[0].length;
+            ta.value = val.slice(0, start - openLen) + selected + val.slice(end + 8);
+            ta.focus();
+            ta.selectionStart = start - openLen;
+            ta.selectionEnd = end - openLen;
+        } else {
+            // Случай B: теги внутри выделения — оставляем чистый текст.
+            const m = /^\[color=[^\]]+\]([\s\S]*)\[\/color\]$/i.exec(selected);
+            if (!m) return;
+            ta.value = val.slice(0, start) + m[1] + val.slice(end);
+            ta.focus();
+            ta.selectionStart = start;
+            ta.selectionEnd = start + m[1].length;
+        }
+        closeAllBBPopovers();
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    // v1.2.5: при открытии палитры подставляет HEX выделенного [color=...].
+    function prefillHexFromSelection() {
+        const ta = els.tplContent;
+        const val = ta.value;
+        let m = /^\[color=([^\]]+)\]/i.exec(val.slice(ta.selectionStart, ta.selectionEnd));
+        if (!m) m = /\[color=([^\]]+)\]$/i.exec(val.slice(0, ta.selectionStart));
+        bbHexInput.value = m ? m[1] : '';
+        bbHexInput.style.borderColor = '';
     }
 
     // Теги для меню «{ } Теги ▾»: код, короткая подпись и полная подсказка.
@@ -1422,12 +1538,9 @@
             const btn = e.target.closest('.bb-btn, .bb-color-swatch, .bb-popover-item');
             if (!btn) return;
 
-            // Клик по образцу цвета: обёртка в [color=...], полоска кнопки краснеет.
+            // Клик по образцу цвета: умная замена/обёртка [color=...].
             if (btn.dataset.bbColor) {
-                wrapSelection('[color=' + btn.dataset.bbColor + ']', '[/color]', 'текст');
-                const bar = bbColorBtn.querySelector('.bb-color-bar');
-                if (bar) bar.style.background = btn.dataset.bbColor;
-                closeAllBBPopovers();
+                applyColorTag(btn.dataset.bbColor);
                 return;
             }
             // Клик по размеру: обёртка в [size=N].
@@ -1437,7 +1550,15 @@
                 return;
             }
 
-            if (btn === bbColorBtn) { toggleBBPopover(bbColorPopover); return; }
+            if (btn === bbColorBtn) {
+                const wasHidden = bbColorPopover.classList.contains('hidden');
+                closeAllBBPopovers();
+                if (wasHidden) {
+                    prefillHexFromSelection();
+                    bbColorPopover.classList.remove('hidden');
+                }
+                return;
+            }
             if (btn === bbSizeBtn) { toggleBBPopover(bbSizePopover); return; }
             if (btn === bbTagsBtn) {
                 const wasHidden = bbTagsPopover.classList.contains('hidden');
@@ -1505,6 +1626,15 @@
                 wrapSelection('[spoiler="Спойлер"]', '[/spoiler]', 'текст');
                 return;
             }
+        });
+
+        // v1.2.5: сброс цвета и HEX-ввод внутри палитры.
+        bbColorPopover.addEventListener('click', (e) => {
+            if (e.target.closest('#bb-color-clear')) { clearColorTag(); return; }
+            if (e.target.closest('#bb-hex-ok')) applyColorTag(bbHexInput.value.trim());
+        });
+        bbHexInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); applyColorTag(bbHexInput.value.trim()); }
         });
 
         // Клик вне выпадающих обёрток закрывает все открытые поповеры.
