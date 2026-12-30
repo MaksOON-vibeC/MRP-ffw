@@ -876,7 +876,8 @@
                     const f = findFile(fn);
                     if (!f || !f.remote_url) return '';
                     // v1.2.6: видео подставляется обычной ссылкой, фото — тегом [IMG].
-                    return f.media_type === 'video' ? f.remote_url : '[IMG]' + f.remote_url + '[/IMG]';
+                    // v1.2.7: фото оборачивается в [IMG height="450px"]...[/IMG].
+                    return f.media_type === 'video' ? f.remote_url : '[IMG height="450px"]' + f.remote_url + '[/IMG]';
                 }).filter(Boolean).join('\n');
             });
 
@@ -962,11 +963,20 @@
                     const url = String(inner).trim();
                     return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
                 })
-                .replace(/\[img\]([\s\S]*?)\[\/img\]/gi, (match, url) => {
+                // v1.2.7: [img] поддерживает опциональные атрибуты width/height.
+                // Кавычки к этому моменту экранированы в &quot; — учитываем оба варианта.
+                .replace(/\[img((?:\s+\w+=(?:&quot;|")[^&"]*?(?:&quot;|"))*)\]([\s\S]*?)\[\/img\]/gi, (match, attrs, url) => {
                     const value = String(url).trim();
                     if (!isSafePreviewUrl(value)) return '<div class="bb-placeholder">Изображение недоступно</div>';
+                    const attrStr = String(attrs || '');
+                    // Безопасно извлекаем только числовые значения (1–4 цифры).
+                    const hMatch = attrStr.match(/height=(?:&quot;|")(\d{1,4})px?(?:&quot;|")/i);
+                    const wMatch = attrStr.match(/width=(?:&quot;|")(\d{1,4})px?(?:&quot;|")/i);
+                    let style = 'max-width: 100%; border-radius: 6px; margin: 6px 0;';
+                    if (hMatch) style += ' height: ' + hMatch[1] + 'px; width: auto; object-fit: contain;';
+                    if (wMatch) style += ' width: ' + wMatch[1] + 'px;';
                     return '<img src="' + value + '" alt="" loading="lazy"'
-                        + ' style="max-width: 100%; border-radius: 6px; margin: 6px 0;">';
+                        + ' style="' + style + '">';
                 })
                 .replace(/\[quote=([^\]]+)\]([\s\S]*?)\[\/quote\]/gi, (match, author, inner) => {
                     return '<div class="bb-quote"><span class="bb-quote-author">' + String(author).trim() + '</span>' + inner + '</div>';
@@ -1983,7 +1993,8 @@
             copyBtn.textContent = isVideo ? 'Копировать ссылку' : 'Копировать [IMG]';
             copyBtn.addEventListener('click', async (e) => {
                 e.stopPropagation();
-                const payload = isVideo ? file.remote_url : '[IMG]' + file.remote_url + '[/IMG]';
+                // v1.2.7: фото копируется с атрибутом height="450px".
+                const payload = isVideo ? file.remote_url : '[IMG height="450px"]' + file.remote_url + '[/IMG]';
                 const ok = await copyText(payload);
                 showToast(ok ? 'Скопировано в буфер обмена.' : 'Не удалось скопировать текст.', ok ? 'ok' : 'error');
             });
