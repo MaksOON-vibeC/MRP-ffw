@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import threading
 from typing import Any, Dict
@@ -12,7 +13,7 @@ SETTINGS_FILE = DATA_DIR / "settings.json"
 
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "port": 8000,
-    # Ручной переопределение IP для QR-кода. Пустая строка — автоопределение.
+    # Ручное переопределение IP для QR-кода. Пустая строка — автоопределение.
     # Нужно, если на ПК есть VPN/виртуальные адаптеры, перехватывающие маршрут.
     "host_ip": "",
     "cleanup_ttl_hours": 24,
@@ -24,6 +25,13 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "freeimage": "6d207e02198a847aa98d0a2a901485a5",
         "imgbb": "",
         "imgur": "",
+    },
+    # Настройки видеохостинга Яндекс.Диск (REST API cloud-api.yandex.net):
+    # access_token — OAuth-токен пользователя (Полигон Яндекс.Диска);
+    # folder_name  — папка на Диске, куда загружаются видео.
+    "yandex_disk": {
+        "access_token": "",
+        "folder_name": "MatreshkaHelper",
     },
 }
 
@@ -50,10 +58,10 @@ def load_settings() -> Dict[str, Any]:
                 if not isinstance(raw, dict):
                     raise ValueError("settings.json должен содержать JSON-объект")
                 # Слияние с дефолтами: новые поля добавляются автоматически.
-                merged = dict(DEFAULT_SETTINGS)
+                merged = copy.deepcopy(DEFAULT_SETTINGS)
                 for key, value in raw.items():
-                    if key == "api_keys" and isinstance(value, dict):
-                        merged["api_keys"] = {**DEFAULT_SETTINGS["api_keys"], **value}
+                    if key in ("api_keys", "yandex_disk") and isinstance(value, dict):
+                        merged[key] = {**DEFAULT_SETTINGS[key], **value}
                     else:
                         merged[key] = value
                 return merged
@@ -61,8 +69,9 @@ def load_settings() -> Dict[str, Any]:
             # Битый файл не должен ронять приложение — пересоздаём дефолт.
             print(f"[config] Не удалось прочитать settings.json ({exc}), использую значения по умолчанию.")
 
-        save_settings(dict(DEFAULT_SETTINGS))
-        return dict(DEFAULT_SETTINGS)
+        defaults = copy.deepcopy(DEFAULT_SETTINGS)
+        save_settings(defaults)
+        return defaults
 
 
 def save_settings(settings: Dict[str, Any]) -> None:

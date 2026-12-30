@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Matreshka Helper — Загрузка</title>
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/style.css?v=1.3.0">
 </head>
 <body class="mobile">
 
     <div class="mobile-title">MATRESHKA HELPER</div>
-    <div class="mobile-subtitle">Скриншоты улетят на ПК в текущую сессию</div>
+    <div class="mobile-subtitle">Скриншоты и видео улетят на ПК в текущую сессию</div>
 
-    <button class="upload-btn" id="pick-btn" type="button">Выбрать скриншоты</button>
-    <input type="file" id="file-input" multiple accept="image/*" hidden>
+    <button class="upload-btn" id="pick-btn" type="button">Выбрать фото / видео</button>
+    <input type="file" id="file-input" multiple accept="image/*,video/*" hidden>
 
     <!-- Подсказка про ярлык на экран «Домой» (Milestone 4.1) -->
     <div class="home-hint">
@@ -32,6 +32,9 @@
         </div>
     </div>
 
+    <div class="upload-progress" id="upload-progress" hidden>
+        <div class="upload-progress-bar" id="upload-progress-bar"></div>
+    </div>
     <div class="upload-status" id="upload-status"></div>
     <div class="upload-list" id="upload-list"></div>
 
@@ -48,6 +51,8 @@
 
             const pickBtn = document.getElementById('pick-btn');
             const fileInput = document.getElementById('file-input');
+            const progressWrap = document.getElementById('upload-progress');
+            const progressBar = document.getElementById('upload-progress-bar');
             const statusEl = document.getElementById('upload-status');
             const listEl = document.getElementById('upload-list');
             const hintBtn = document.getElementById('hint-btn');
@@ -63,11 +68,50 @@
                 if (e.target === hintModal) hintModal.hidden = true;
             });
 
+            function formatBytes(bytes) {
+                if (!bytes || bytes < 1024) return (bytes || 0) + ' Б';
+                if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' КБ';
+                return (bytes / (1024 * 1024)).toFixed(1) + ' МБ';
+            }
+
+            function uploadWithProgress(formData, onProgress) {
+                return new Promise((resolve, reject) => {
+                    const xhr = new XMLHttpRequest();
+                    xhr.open('POST', '/api/upload');
+
+                    xhr.upload.addEventListener('progress', (e) => {
+                        if (e.lengthComputable && onProgress) {
+                            onProgress(e.loaded, e.total);
+                        }
+                    });
+
+                    xhr.onload = () => {
+                        let data = null;
+                        try {
+                            data = JSON.parse(xhr.responseText);
+                        } catch (_) { /* ответ не JSON */ }
+
+                        if (xhr.status >= 200 && xhr.status < 300 && data) {
+                            resolve(data);
+                        } else {
+                            const detail = (data && data.detail) ? data.detail : ('Ошибка сервера (HTTP ' + xhr.status + ')');
+                            reject(new Error(detail));
+                        }
+                    };
+
+                    xhr.onerror = () => reject(new Error('Потеряно соединение с ПК'));
+                    xhr.onabort = () => reject(new Error('Загрузка отменена'));
+                    xhr.send(formData);
+                });
+            }
+
             fileInput.addEventListener('change', async () => {
                 const files = Array.from(fileInput.files || []);
                 if (files.length === 0) return;
 
                 pickBtn.disabled = true;
+                progressWrap.hidden = false;
+                progressBar.style.width = '0%';
                 statusEl.textContent = 'Отправка ' + files.length + ' файл(ов)…';
 
                 const formData = new FormData();
@@ -76,17 +120,22 @@
                 }
 
                 try {
-                    const response = await fetch('/api/upload', { method: 'POST', body: formData });
-                    const data = await response.json();
-                    if (!response.ok) {
-                        throw new Error(data.detail || 'Ошибка сервера');
-                    }
+                    const data = await uploadWithProgress(formData, (loaded, total) => {
+                        const pct = Math.min(100, Math.round((loaded / total) * 100));
+                        progressBar.style.width = pct + '%';
+                        if (pct >= 100) {
+                            statusEl.textContent = 'Сохранение на ПК…';
+                        } else {
+                            statusEl.textContent = 'Отправка: ' + pct + '% ('
+                                + formatBytes(loaded) + ' / ' + formatBytes(total) + ')';
+                        }
+                    });
 
                     statusEl.textContent = 'Готово: отправлено ' + (data.saved ? data.saved.length : 0)
                         + ', ошибок: ' + ((data.errors || []).length);
 
                     for (const item of (data.saved || [])) {
-                        appendItem(item.filename, true);
+                        appendItem(item.filename, true, null, item.media_type);
                     }
                     for (const err of (data.errors || [])) {
                         appendItem(err.filename, false, err.error);
@@ -95,11 +144,13 @@
                     statusEl.textContent = 'Ошибка отправки: ' + err.message;
                 } finally {
                     pickBtn.disabled = false;
+                    progressWrap.hidden = true;
+                    progressBar.style.width = '0%';
                     fileInput.value = '';
                 }
             });
 
-            function appendItem(name, ok, errorText) {
+            function appendItem(name, ok, errorText, mediaType) {
                 const row = document.createElement('div');
                 row.className = 'upload-item';
 
@@ -111,7 +162,7 @@
                 const stateEl = document.createElement('span');
                 if (ok) {
                     stateEl.className = 'ok';
-                    stateEl.textContent = '\u2713 отправлен';
+                    stateEl.textContent = mediaType === 'video' ? '\u2713 видео' : '\u2713 фото';
                 } else {
                     stateEl.className = 'fail';
                     stateEl.textContent = errorText || '\u2715 ошибка';

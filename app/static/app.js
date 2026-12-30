@@ -25,6 +25,7 @@
         uploadAllBtn: document.getElementById('upload-all-btn'),
         modal: document.getElementById('viewer-modal'),
         modalImage: document.getElementById('viewer-image'),
+        modalVideo: document.getElementById('viewer-video'),
         toast: document.getElementById('toast'),
         drawerWrapper: document.getElementById('drawer-wrapper'),
         drawerTab: document.getElementById('drawer-tab'),
@@ -69,6 +70,15 @@
         // Milestone 5: версия и автообновления
         versionBadge: document.getElementById('version-badge'),
         updateBtn: document.getElementById('update-btn'),
+        // Видеохостинг Яндекс.Диск
+        ydFolderInput: document.getElementById('yd-folder-input'),
+        ydTokenInput: document.getElementById('yd-token-input'),
+        ydToggleTokenBtn: document.getElementById('yd-toggle-token-btn'),
+        ydCheckBtn: document.getElementById('yd-check-btn'),
+        ydStatus: document.getElementById('yd-status'),
+        ydHelpBtn: document.getElementById('yd-help-btn'),
+        ydHelpModal: document.getElementById('yd-help-modal'),
+        ydHelpCloseBtn: document.getElementById('yd-help-close-btn'),
     };
 
     let currentFiles = [];      // Последний загруженный список файлов
@@ -104,8 +114,8 @@
     }
 
     function filesSignature(files) {
-        // Компактная строка для сравнения списков (имя, mtime, ссылка, провайдер).
-        return files.map(f => [f.filename, f.timestamp, f.remote_url || '', f.provider || ''].join(':')).join('|');
+        // Компактная строка для сравнения списков (имя, mtime, тип, ссылка, провайдер).
+        return files.map(f => [f.filename, f.timestamp, f.media_type || 'image', f.remote_url || '', f.provider || ''].join(':')).join('|');
     }
 
     function showToast(text, type) {
@@ -288,6 +298,10 @@
             apiKeysState.imgur = keys.imgur || '';
             // Лейбл/подсказка поля API-ключа синхронизируются с выбранным провайдером.
             applyApiKeyField(uploaderDD.getValue() || 'freeimage');
+            // Синхронизация настроек видеохостинга Яндекс.Диск.
+            const yd = s.yandex_disk || {};
+            els.ydFolderInput.value = yd.folder_name || 'MatreshkaHelper';
+            els.ydTokenInput.value = yd.access_token || '';
         } catch (err) {
             els.mobileUrl.textContent = 'Не удалось получить адрес: ' + err.message;
         }
@@ -326,6 +340,11 @@
                         freeimage: (apiKeysState.freeimage || '').trim(),
                         imgbb: (apiKeysState.imgbb || '').trim(),
                         imgur: (apiKeysState.imgur || '').trim(),
+                    },
+                    // Настройки видеохостинга Яндекс.Диск.
+                    yandex_disk: {
+                        access_token: els.ydTokenInput.value.trim(),
+                        folder_name: (els.ydFolderInput.value.trim() || 'MatreshkaHelper').slice(0, 64),
                     },
                 }),
             });
@@ -708,6 +727,15 @@
             name.textContent = filename;
             chip.appendChild(name);
 
+            // v1.2.6: видеофайлы в слотах помечаются плашкой VID.
+            const chipFile = findFile(filename);
+            if (chipFile && chipFile.media_type === 'video') {
+                const kind = document.createElement('span');
+                kind.className = 'chip-kind';
+                kind.textContent = 'VID';
+                chip.appendChild(kind);
+            }
+
             const leftBtn = document.createElement('button');
             leftBtn.className = 'chip-btn';
             leftBtn.type = 'button';
@@ -771,14 +799,21 @@
             });
             if (missing.length > 0) {
                 els.buildBtn.textContent = 'Загрузка на хостинг...';
+                let uploadRes = null;
                 try {
-                    await fetchJSON('/api/upload-remote', {
+                    uploadRes = await fetchJSON('/api/upload-remote', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ filenames: missing }),
                     });
                 } catch (err) {
                     showToast('Не удалось загрузить файлы на хостинг: ' + err.message, 'error');
+                    return;
+                }
+                // v1.2.6: показываем реальную ошибку загрузки вместо «нет ссылки».
+                if (uploadRes && Array.isArray(uploadRes.errors) && uploadRes.errors.length > 0) {
+                    const first = uploadRes.errors[0];
+                    showToast('Ошибка загрузки на хостинг (' + first.filename + '): ' + first.error, 'error');
                     return;
                 }
                 await loadFiles(true);
@@ -839,7 +874,9 @@
                 const names = slotAssignments[label] || [];
                 return names.map(fn => {
                     const f = findFile(fn);
-                    return (f && f.remote_url) ? '[IMG]' + f.remote_url + '[/IMG]' : '';
+                    if (!f || !f.remote_url) return '';
+                    // v1.2.6: видео подставляется обычной ссылкой, фото — тегом [IMG].
+                    return f.media_type === 'video' ? f.remote_url : '[IMG]' + f.remote_url + '[/IMG]';
                 }).filter(Boolean).join('\n');
             });
 
@@ -948,6 +985,17 @@
                 .replace(/\[hr\]/gi, '<hr class="bb-hr">');
             if (html === before) break;
         }
+
+        // v1.2.6: голые URL в тексте отчёта становятся кликабельными ссылками —
+        // но только вне уже созданных якорей <a>...</a> и HTML-тегов.
+        html = html.replace(
+            /(<a\b[\s\S]*?<\/a>)|(<[^>]+>)|(https?:\/\/[^\s<>"']+)/gi,
+            (match, anchor, tag, url) => {
+                if (anchor || tag) return match;
+                if (!isSafePreviewUrl(url)) return match;
+                return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
+            }
+        );
 
         return html.replace(/\u0000(\d+)\u0000/g, (match, index) => placeholders[Number(index)] || '');
     }
@@ -1435,7 +1483,7 @@
         const end = ta.selectionEnd;
         const selected = val.slice(start, end);
 
-        if (val.slice(0, start).match(/\[color=[^\]]+\]$/i) && /^\/color\]/i.test(val.slice(end))) {
+        if (val.slice(0, start).match(/\[color=[^\]]+\]$/i) && /^\[\/color\]/i.test(val.slice(end))) {
             // Случай A: теги снаружи выделения — удаляем.
             const openLen = val.slice(0, start).match(/\[color=[^\]]+\]$/i)[0].length;
             ta.value = val.slice(0, start - openLen) + selected + val.slice(end + 8);
@@ -1908,25 +1956,36 @@
         }
     }
 
-    /* ---------- Лента скриншотов ---------- */
+    /* ---------- Лента медиа (фото и видео) ---------- */
+
+    // v1.2.6: человекочитаемый размер файла для бейджей превью.
+    function formatSize(bytes) {
+        const n = Number(bytes) || 0;
+        if (n < 1024) return n + ' Б';
+        if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' КБ';
+        return (n / (1024 * 1024)).toFixed(1) + ' МБ';
+    }
 
     function buildBadge(file) {
         const badge = document.createElement('div');
         if (file.remote_url) {
             badge.className = 'shot-badge remote';
             const label = document.createElement('span');
-            label.textContent = file.provider || 'хостинг';
+            // Провайдер видеохостинга показывается человекочитаемо.
+            label.textContent = PROVIDER_LABELS[file.provider] || file.provider || 'хостинг';
             badge.appendChild(label);
 
             const copyBtn = document.createElement('button');
             copyBtn.className = 'copy-btn';
             copyBtn.type = 'button';
-            copyBtn.textContent = 'Копировать [IMG]';
+            // v1.2.6: видео копируется голой ссылкой, фото — BB-тегом [IMG].
+            const isVideo = file.media_type === 'video';
+            copyBtn.textContent = isVideo ? 'Копировать ссылку' : 'Копировать [IMG]';
             copyBtn.addEventListener('click', async (e) => {
                 e.stopPropagation();
-                const bbcode = '[IMG]' + file.remote_url + '[/IMG]';
-                const ok = await copyText(bbcode);
-                showToast(ok ? 'BB-код скопирован в буфер обмена.' : 'Не удалось скопировать текст.', ok ? 'ok' : 'error');
+                const payload = isVideo ? file.remote_url : '[IMG]' + file.remote_url + '[/IMG]';
+                const ok = await copyText(payload);
+                showToast(ok ? 'Скопировано в буфер обмена.' : 'Не удалось скопировать текст.', ok ? 'ok' : 'error');
             });
             badge.appendChild(copyBtn);
         } else {
@@ -1937,13 +1996,13 @@
     }
 
     function renderFeed(files) {
-        els.feedTitle.textContent = 'Скриншоты (' + files.length + ')';
+        els.feedTitle.textContent = 'Медиа (' + files.length + ')';
         els.feedList.innerHTML = '';
 
         if (files.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'feed-empty';
-            empty.textContent = 'Пока пусто. Скиньте скриншоты с телефона по QR-коду.';
+            empty.textContent = 'Пока пусто. Скиньте фото или видео с телефона по QR-коду.';
             els.feedList.appendChild(empty);
             return;
         }
@@ -1962,15 +2021,44 @@
                 card.classList.remove('dragging');
             });
 
-            const img = document.createElement('img');
-            img.className = 'preview';
-            img.src = file.url + '?v=' + file.timestamp;
-            img.alt = file.filename;
-            img.loading = 'lazy';
-            img.addEventListener('click', () => openViewer(file.url));
-            // Двойной клик — быстрая привязка к активному слоту.
-            img.addEventListener('dblclick', () => { closeViewer(); addToActiveSlot(file.filename); });
-            card.appendChild(img);
+            if (file.media_type === 'video') {
+                // v1.2.6: превью видео без ffmpeg — первый кадр через #t=0.5.
+                const thumb = document.createElement('div');
+                thumb.className = 'video-thumb';
+
+                const video = document.createElement('video');
+                video.className = 'preview';
+                video.src = file.url + '#t=0.5';
+                video.muted = true;
+                video.playsInline = true;
+                video.preload = 'metadata';
+                thumb.appendChild(video);
+
+                const playBadge = document.createElement('span');
+                playBadge.className = 'video-play-badge';
+                playBadge.textContent = '\u25B6';
+                thumb.appendChild(playBadge);
+
+                const metaBadge = document.createElement('span');
+                metaBadge.className = 'video-meta-badge';
+                metaBadge.textContent = 'VIDEO \u2022 ' + formatSize(file.size);
+                thumb.appendChild(metaBadge);
+
+                // Клик по превью (само <video> с pointer-events: none) — просмотр.
+                thumb.addEventListener('click', () => openViewer(file));
+                // Двойной клик по превью — быстрая привязка к активному слоту.
+                thumb.addEventListener('dblclick', () => { closeViewer(); addToActiveSlot(file.filename); });
+                card.appendChild(thumb);
+            } else {
+                const img = document.createElement('img');
+                img.className = 'preview';
+                img.src = file.url + '?v=' + file.timestamp;
+                img.alt = file.filename;
+                img.loading = 'lazy';
+                img.addEventListener('click', () => openViewer(file));
+                img.addEventListener('dblclick', () => { closeViewer(); addToActiveSlot(file.filename); });
+                card.appendChild(img);
+            }
 
             card.appendChild(buildBadge(file));
 
@@ -2105,21 +2193,115 @@
         }
     }
 
-    /* ---------- Модальное окно ---------- */
+    /* ---------- Модальное окно просмотра фото и видео ---------- */
 
-    function openViewer(url) {
-        els.modalImage.src = url;
+    function openViewer(file) {
+        if (file.media_type === 'video') {
+            els.modalImage.hidden = true;
+            els.modalVideo.hidden = false;
+            els.modalVideo.src = file.url;
+        } else {
+            els.modalVideo.pause();
+            els.modalVideo.removeAttribute('src');
+            els.modalVideo.load();
+            els.modalVideo.hidden = true;
+            els.modalImage.hidden = false;
+            els.modalImage.src = file.url;
+        }
         els.modal.hidden = false;
     }
 
     function closeViewer() {
         els.modal.hidden = true;
         els.modalImage.src = '';
+        els.modalImage.hidden = true;
+        // v1.2.6: останавливаем видео и очищаем src — иначе оно играет в фоне.
+        els.modalVideo.pause();
+        els.modalVideo.removeAttribute('src');
+        els.modalVideo.load();
+        els.modalVideo.hidden = true;
     }
 
     els.modal.addEventListener('click', closeViewer);
+    // Клик по самому видео (плеер, перемотка) не закрывает модалку.
+    els.modalVideo.addEventListener('click', (e) => e.stopPropagation());
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !els.modal.hidden) closeViewer();
+        if (e.key !== 'Escape') return;
+        if (!els.ydHelpModal.hidden) { closeYdHelp(); return; }
+        if (!els.modal.hidden) closeViewer();
+    });
+
+    /* ---------- Видеохостинг Яндекс.Диск ---------- */
+
+    // Человекочитаемые имена провайдеров видеохостинга для бейджей ленты.
+    const PROVIDER_LABELS = {
+        yandex_disk: 'Яндекс.Диск',
+    };
+
+    function setYdStatus(text, type) {
+        els.ydStatus.textContent = text;
+        els.ydStatus.className = 'yd-status' + (type ? ' ' + type : '');
+    }
+
+    // Если вставили URL с access_token=... или строку с префиксом «OAuth » —
+    // вырезаем чистый токен и подсказываем это.
+    function extractYandexTokenFromInput(raw) {
+        let text = String(raw || '').trim();
+        if (!text) return '';
+        const m = /access_token=([^&\s#]+)/.exec(text);
+        if (m) return m[1];
+        text = text.replace(/^oauth\s+/i, '').trim();
+        return text;
+    }
+
+    els.ydTokenInput.addEventListener('input', () => {
+        const raw = els.ydTokenInput.value;
+        if (!/access_token=|^oauth\s/i.test(raw.trim())) return;
+        const clean = extractYandexTokenFromInput(raw);
+        if (clean && clean !== raw.trim()) {
+            els.ydTokenInput.value = clean;
+            setYdStatus('Токен очищен от лишнего — нажмите «Проверить».', 'ok');
+        }
+    });
+
+    els.ydToggleTokenBtn.addEventListener('click', () => {
+        const showing = els.ydTokenInput.type === 'text';
+        els.ydTokenInput.type = showing ? 'password' : 'text';
+        els.ydToggleTokenBtn.title = showing ? 'Показать токен' : 'Скрыть токен';
+    });
+
+    async function checkYandexToken() {
+        els.ydCheckBtn.disabled = true;
+        setYdStatus('Проверяю токен Яндекс.Диска…');
+        try {
+            const res = await fetchJSON('/api/yandex-disk/check', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ access_token: els.ydTokenInput.value.trim() }),
+            });
+            if (res.clean_token) els.ydTokenInput.value = res.clean_token;
+            setYdStatus(
+                'Подключено: ' + (res.name || 'Яндекс.Диск') +
+                ' (свободно ' + (typeof res.free_gb === 'number' ? res.free_gb : '?') + ' ГБ) ✓. Не забудьте сохранить настройки.',
+                'ok'
+            );
+        } catch (err) {
+            setYdStatus(err.message, 'error');
+        } finally {
+            els.ydCheckBtn.disabled = false;
+        }
+    }
+
+    els.ydCheckBtn.addEventListener('click', checkYandexToken);
+
+    function openYdHelp() { els.ydHelpModal.hidden = false; }
+    function closeYdHelp() { els.ydHelpModal.hidden = true; }
+
+    els.ydHelpBtn.addEventListener('click', openYdHelp);
+    els.ydHelpCloseBtn.addEventListener('click', closeYdHelp);
+    // Закрытие инструкции по клику на затемнённый фон.
+    els.ydHelpModal.addEventListener('click', (e) => {
+        if (e.target === els.ydHelpModal) closeYdHelp();
     });
 
     /* ---------- Выдвижная шторка подключения ---------- */
@@ -2343,7 +2525,7 @@
         },
         {
             target: () => document.getElementById('build-btn'),
-            text: 'Нажмите кнопку — программа сама зальёт фото на хостинг и скопирует готовый код для форума в буфер обмена.',
+            text: 'Нажмите кнопку — программа сама зальёт фото на хостинг, видео на Яндекс.Диск и скопирует готовый код для форума в буфер обмена.',
         },
     ];
 

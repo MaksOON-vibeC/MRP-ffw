@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import mimetypes
 import os
 import re
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -29,16 +30,30 @@ from app.services.templates import (
     save_profile,
     save_templates,
 )
-from app.services.uploaders import UPLOADERS, get_uploader
+from app.services.uploaders import (
+    UPLOADERS,
+    extract_yandex_token,
+    get_uploader,
+    yandex_disk_uploader,
+)
 from app.services.updater import apply_update, check_for_updates
 
-# Разрешённые расширения изображений для загрузки.
+# Разрешённые расширения изображений и видео для загрузки.
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v", ".3gp"}
+ALLOWED_MEDIA_EXTENSIONS = ALLOWED_IMAGE_EXTENSIONS | ALLOWED_VIDEO_EXTENSIONS
+UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1 МБ на чанк при потоковой записи на диск
+
 SESSION_NAME_RE = re.compile(r"^session_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$")
 META_FILENAME = "meta.json"
 
 # Оперативное состояние мобильного клиента (в памяти, без записи на диск).
 mobile_state = {"last_seen": 0.0, "auto_collapsed_triggered": False}
+
+
+def is_video_filename(filename: str) -> bool:
+    """Возвращает True, если расширение файла относится к видео."""
+    return Path(filename).suffix.lower() in ALLOWED_VIDEO_EXTENSIONS
 
 
 # ---------------------------------------------------------------------------
@@ -98,22 +113,23 @@ def _session_dir(session: str) -> Path:
     return UPLOADS_DIR / session
 
 
-def _session_image_names(session_dir: Path) -> Dict[str, float]:
-    """Словарь {имя_файла: mtime} для всех изображений папки сессии."""
-    images: Dict[str, float] = {}
+def _session_media_files(session_dir: Path) -> Dict[str, Tuple[float, int]]:
+    """Словарь {имя_файла: (mtime, size)} для всех фото и видео папки сессии."""
+    media: Dict[str, Tuple[float, int]] = {}
     try:
         for entry in session_dir.iterdir():
             if not entry.is_file() or entry.name == META_FILENAME:
                 continue
-            if entry.suffix.lower() not in ALLOWED_IMAGE_EXTENSIONS:
+            if entry.suffix.lower() not in ALLOWED_MEDIA_EXTENSIONS:
                 continue
             try:
-                images[entry.name] = entry.stat().st_mtime
+                st = entry.stat()
+                media[entry.name] = (st.st_mtime, st.st_size)
             except OSError:
                 continue
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"Ошибка чтения папки сессии: {exc}")
-    return images
+    return media
 
 
 # ---------------------------------------------------------------------------
@@ -230,10 +246,11 @@ async def api_info() -> JSONResponse:
 
 
 class SettingsUpdate(BaseModel):
-    """Тело запроса POST /api/settings (v1.2.0: Pydantic-модель вместо словаря).
+    """Тело запроса POST /api/settings.
 
     auto_delete_disabled — полностью отключает фоновую автоочистку uploads/
     (см. app/services/cleaner.py); по умолчанию False.
+    yandex_disk — настройки загрузки видео на Яндекс.Диск (access_token, folder_name).
     """
 
     cleanup_ttl_hours: float
@@ -241,11 +258,12 @@ class SettingsUpdate(BaseModel):
     active_uploader: str = ""
     api_keys: Optional[Dict[str, str]] = None
     auto_delete_disabled: bool = False
+    yandex_disk: Optional[Dict[str, Any]] = None
 
 
 @app.post("/api/settings")
 async def api_update_settings(payload: SettingsUpdate) -> JSONResponse:
-    """Обновляет настройки: TTL, host_ip, активный провайдер, API ключи и автоудаление."""
+    """Обновляет настройки: TTL, host_ip, активный фотохостинг, API ключи, Яндекс.Диск и автоудаление."""
     hours = payload.cleanup_ttl_hours
     if not (1 <= hours <= 8760):
         raise HTTPException(status_code=400, detail="TTL должен быть в диапазоне от 1 до 8760 часов")
@@ -285,6 +303,16 @@ async def api_update_settings(payload: SettingsUpdate) -> JSONResponse:
                 merged_keys[key] = value.strip()
         settings["api_keys"] = merged_keys
 
+    # Настройки видеохостинга Яндекс.Диск.
+    if payload.yandex_disk is not None:
+        current_yd = dict(settings.get("yandex_disk") or {})
+        if "access_token" in payload.yandex_disk:
+            current_yd["access_token"] = extract_yandex_token(str(payload.yandex_disk.get("access_token") or ""))
+        if "folder_name" in payload.yandex_disk:
+            folder_name = str(payload.yandex_disk.get("folder_name") or "").strip()[:64]
+            current_yd["folder_name"] = folder_name or "MatreshkaHelper"
+        settings["yandex_disk"] = current_yd
+
     # v1.2.0: флаг «Не удалять» — отключает фоновую автоочистку uploads/.
     settings["auto_delete_disabled"] = bool(payload.auto_delete_disabled)
 
@@ -293,6 +321,23 @@ async def api_update_settings(payload: SettingsUpdate) -> JSONResponse:
     except (RuntimeError, OSError) as exc:
         raise HTTPException(status_code=500, detail=str(exc))
     return JSONResponse({"ok": True, "settings": settings})
+
+
+@app.post("/api/yandex-disk/check")
+async def api_yandex_disk_check(payload: Optional[Dict[str, Any]] = None) -> JSONResponse:
+    """Проверяет OAuth-токен Яндекс.Диска и возвращает имя владельца и свободное место."""
+    raw_token = ""
+    if isinstance(payload, dict) and isinstance(payload.get("access_token"), str):
+        raw_token = payload["access_token"].strip()
+    if not raw_token:
+        settings = load_settings()
+        raw_token = str((settings.get("yandex_disk") or {}).get("access_token", "") or "")
+
+    try:
+        result = await yandex_disk_uploader.check_token(raw_token)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return JSONResponse(result)
 
 
 @app.post("/api/session/new")
@@ -317,6 +362,35 @@ def _safe_filename(original: str) -> str:
     # Оставляем буквы, цифры, дефис, подчёркивание и точку.
     cleaned = re.sub(r"[^\w.\-]", "_", name, flags=re.UNICODE)
     return cleaned.lstrip(".")
+
+
+def _resolve_extension(ext: str, content_type: str) -> str:
+    """Подбирает допустимое расширение файла, если телефон прислал файл без него."""
+    if ext in ALLOWED_MEDIA_EXTENSIONS:
+        return ext
+    ct = content_type.split(";")[0].strip().lower()
+    fallback_map = {
+        "image/jpeg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+        "image/gif": ".gif",
+        "video/mp4": ".mp4",
+        "video/quicktime": ".mov",
+        "video/webm": ".webm",
+        "video/x-matroska": ".mkv",
+        "video/x-msvideo": ".avi",
+        "video/3gpp": ".3gp",
+    }
+    if ct in fallback_map:
+        return fallback_map[ct]
+    guessed = mimetypes.guess_extension(ct) or ""
+    if guessed.lower() in ALLOWED_MEDIA_EXTENSIONS:
+        return guessed.lower()
+    if ct.startswith("video/"):
+        return ".mp4"
+    if ct.startswith("image/"):
+        return ".jpg"
+    return ""
 
 
 @app.post("/api/mobile/ping")
@@ -350,7 +424,7 @@ async def api_mobile_status() -> JSONResponse:
 
 @app.post("/api/upload")
 async def api_upload(files: List[UploadFile]) -> JSONResponse:
-    """Приём массива файлов с телефона в текущую папку сессии."""
+    """Потоковый приём фото и видео с телефона в текущую папку сессии."""
     # Загрузка с телефона — тоже признак активности мобильного клиента.
     mobile_state["last_seen"] = time.time()
     if not files:
@@ -365,27 +439,48 @@ async def api_upload(files: List[UploadFile]) -> JSONResponse:
         original_name = _safe_filename(upload.filename or "")
         if not original_name:
             errors.append({"filename": upload.filename or "(без имени)", "error": "Некорректное имя файла"})
+            try:
+                await upload.close()
+            except Exception:  # noqa: BLE001
+                pass
             continue
 
-        ext = Path(original_name).suffix.lower()
+        raw_ext = Path(original_name).suffix.lower()
         content_type = (upload.content_type or "").lower()
-        if ext not in ALLOWED_IMAGE_EXTENSIONS and not content_type.startswith("image/"):
-            errors.append({"filename": original_name, "error": "Разрешены только изображения"})
+        ext = _resolve_extension(raw_ext, content_type)
+        if not ext:
+            errors.append({"filename": original_name, "error": "Разрешены только фото и видео"})
+            try:
+                await upload.close()
+            except Exception:  # noqa: BLE001
+                pass
             continue
 
-        stem = Path(original_name).stem
-        target = session_dir / original_name
+        stem = Path(original_name).stem or "media"
+        target = session_dir / f"{stem}{ext}"
+        counter = 1
+        base_ts = int(time.time())
         while target.exists():
-            # Коллизия имён — добавляем timestamp.
-            target = session_dir / f"{stem}_{int(time.time())}{ext}"
+            # Коллизия имён — добавляем timestamp и счётчик.
+            suffix = f"_{base_ts}" if counter == 1 else f"_{base_ts}_{counter}"
+            target = session_dir / f"{stem}{suffix}{ext}"
+            counter += 1
 
+        total_size = 0
         try:
-            data = await upload.read()
-            if not data:
+            with target.open("wb") as out:
+                while True:
+                    chunk = await upload.read(UPLOAD_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    total_size += len(chunk)
+            if total_size == 0:
+                target.unlink(missing_ok=True)
                 errors.append({"filename": original_name, "error": "Пустой файл"})
                 continue
-            target.write_bytes(data)
         except OSError as exc:
+            target.unlink(missing_ok=True)
             errors.append({"filename": original_name, "error": f"Ошибка записи на диск: {exc}"})
             continue
         finally:
@@ -398,6 +493,8 @@ async def api_upload(files: List[UploadFile]) -> JSONResponse:
             "filename": target.name,
             "url": f"/uploads/{session}/{target.name}",
             "timestamp": int(target.stat().st_mtime),
+            "size": total_size,
+            "media_type": "video" if is_video_filename(target.name) else "image",
         })
 
     # Новые файлы добавляются в конец списка порядка в meta.json.
@@ -419,7 +516,7 @@ def _list_session_files(session: str) -> List[Dict[str, Any]]:
     """Файлы сессии строго в порядке meta.json["order"], синхронно с диском."""
     session_dir = _session_dir(session)
     meta = _read_meta(session_dir)
-    disk_files = _session_image_names(session_dir)
+    disk_files = _session_media_files(session_dir)
 
     ordered_names: List[str] = []
     seen: set = set()
@@ -428,13 +525,14 @@ def _list_session_files(session: str) -> List[Dict[str, Any]]:
             ordered_names.append(name)
             seen.add(name)
     # Файлы, отсутствующие в порядке (добавленные вручную) — в конец по mtime.
-    for name in sorted(disk_files, key=lambda n: disk_files[n]):
+    for name in sorted(disk_files, key=lambda n: disk_files[n][0]):
         if name not in seen:
             ordered_names.append(name)
             seen.add(name)
 
     files: List[Dict[str, Any]] = []
     for name in ordered_names:
+        mtime, size = disk_files[name]
         link = meta["links"].get(name)
         remote_url = None
         provider = None
@@ -444,7 +542,9 @@ def _list_session_files(session: str) -> List[Dict[str, Any]]:
         files.append({
             "filename": name,
             "url": f"/uploads/{session}/{name}",
-            "timestamp": int(disk_files[name]),
+            "timestamp": int(mtime),
+            "size": size,
+            "media_type": "video" if is_video_filename(name) else "image",
             "remote_url": remote_url,
             "provider": provider,
         })
@@ -453,7 +553,7 @@ def _list_session_files(session: str) -> List[Dict[str, Any]]:
 
 @app.get("/api/files")
 async def api_files() -> JSONResponse:
-    """Список изображений текущей сессии в порядке из meta.json."""
+    """Список фото и видео текущей сессии в порядке из meta.json."""
     session = get_current_session()
     return JSONResponse({"session": session, "files": _list_session_files(session)})
 
@@ -466,7 +566,7 @@ async def api_reorder(payload: Dict[str, Any]) -> JSONResponse:
 
     session = get_current_session()
     session_dir = _session_dir(session)
-    disk_files = _session_image_names(session_dir)
+    disk_files = _session_media_files(session_dir)
 
     new_order: List[str] = []
     seen: set = set()
@@ -476,7 +576,7 @@ async def api_reorder(payload: Dict[str, Any]) -> JSONResponse:
             new_order.append(name)
             seen.add(name)
     # Файлы, не указанные в запросе, сохраняются в конце.
-    for name in sorted(disk_files, key=lambda n: disk_files[n]):
+    for name in sorted(disk_files, key=lambda n: disk_files[n][0]):
         if name not in seen:
             new_order.append(name)
             seen.add(name)
@@ -516,28 +616,28 @@ async def api_delete_file(filename: str) -> JSONResponse:
 
 
 # ---------------------------------------------------------------------------
-# API: пакетная загрузка на фотохостинг
+# API: пакетная загрузка на фото- и видеохостинг
 # ---------------------------------------------------------------------------
 
 @app.post("/api/upload-remote")
 async def api_upload_remote(payload: Optional[Dict[str, Any]] = None) -> JSONResponse:
-    """Последовательно загружает файлы сессии через активный провайдер.
+    """Последовательно загружает файлы сессии на хостинг.
 
-    Если filenames не передан (или пуст) — берёт все файлы без remote_url.
-    Возвращает отчёт {"uploaded": int, "errors": [{"filename", "error"}]}.
+    Фотографии отправляются через активный фотохостинг (Freeimage/ImgBB/Imgur),
+    видеофайлы — на Яндекс.Диск. Если filenames не передан — берутся все файлы
+    без remote_url.
     """
     settings = load_settings()
     provider_name = str(settings.get("active_uploader", "freeimage"))
-    try:
-        uploader = get_uploader(provider_name)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
     api_key = str((settings.get("api_keys") or {}).get(provider_name, "") or "")
+    yd_cfg = settings.get("yandex_disk") or {}
+    yd_token = str(yd_cfg.get("access_token", "") or "")
+    yd_folder = str(yd_cfg.get("folder_name", "MatreshkaHelper") or "MatreshkaHelper")
 
     session = get_current_session()
     session_dir = _session_dir(session)
     meta = _read_meta(session_dir)
-    disk_files = _session_image_names(session_dir)
+    disk_files = _session_media_files(session_dir)
 
     requested = payload.get("filenames") if isinstance(payload, dict) else None
     targets: List[str] = []
@@ -548,17 +648,35 @@ async def api_upload_remote(payload: Optional[Dict[str, Any]] = None) -> JSONRes
                 targets.append(name)
     else:
         # Все файлы, у которых ещё нет прямой ссылки.
-        for name in sorted(disk_files, key=lambda n: disk_files[n]):
+        for name in sorted(disk_files, key=lambda n: disk_files[n][0]):
             link = meta["links"].get(name)
             has_url = isinstance(link, dict) and isinstance(link.get("url"), str)
             if not has_url:
                 targets.append(name)
 
+    image_uploader = None
+    if any(not is_video_filename(name) for name in targets):
+        try:
+            image_uploader = get_uploader(provider_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     uploaded = 0
+    used_providers: List[str] = []
     errors: List[Dict[str, str]] = []
+
     for name in targets:
         try:
-            url = await uploader.upload(session_dir / name, api_key)
+            if is_video_filename(name):
+                url = await yandex_disk_uploader.upload(
+                    session_dir / name,
+                    yd_token,
+                    folder_name=yd_folder,
+                )
+                used_provider = yandex_disk_uploader.name
+            else:
+                url = await image_uploader.upload(session_dir / name, api_key)
+                used_provider = image_uploader.name
         except ValueError as exc:
             errors.append({"filename": name, "error": str(exc)})
             continue
@@ -566,7 +684,9 @@ async def api_upload_remote(payload: Optional[Dict[str, Any]] = None) -> JSONRes
             errors.append({"filename": name, "error": f"Непредвиденная ошибка: {exc}"})
             continue
 
-        meta["links"][name] = {"url": url, "provider": uploader.name}
+        meta["links"][name] = {"url": url, "provider": used_provider}
+        if used_provider not in used_providers:
+            used_providers.append(used_provider)
         uploaded += 1
         # Сохраняем прогресс после каждого успешного файла.
         try:
@@ -577,7 +697,8 @@ async def api_upload_remote(payload: Optional[Dict[str, Any]] = None) -> JSONRes
     return JSONResponse({
         "uploaded": uploaded,
         "errors": errors,
-        "provider": uploader.name,
+        "provider": used_providers[0] if len(used_providers) == 1 else ", ".join(used_providers) or provider_name,
+        "providers": used_providers,
         "session": session,
     })
 
